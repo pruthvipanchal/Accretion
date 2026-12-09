@@ -82,6 +82,30 @@ func GenerateVAPIDKeys() (publicKey, privateKey string, err error) {
 	return b64.EncodeToString(k.PublicKey().Bytes()), b64.EncodeToString(k.Bytes()), nil
 }
 
+// DeriveVAPIDKeys returns the key pair that belongs to a server secret, so a
+// deployment gets Web Push without generating and storing keys. The same
+// secret always yields the same pair, which keeps existing subscriptions
+// valid across restarts; a different secret yields an unrelated pair.
+func DeriveVAPIDKeys(secret []byte) (publicKey, privateKey string, err error) {
+	if len(secret) < 32 {
+		return "", "", errors.New("push: secret is too short to derive VAPID keys")
+	}
+	// A 32-byte candidate is a valid P-256 scalar unless it is zero or not
+	// below the group order (odds about 2^-32); try the next counter then.
+	for i := byte(0); i < 16; i++ {
+		d, err := hkdf.Key(sha256.New, secret, []byte("accretion"), "vapid-p256/"+string(rune('a'+i)), 32)
+		if err != nil {
+			return "", "", err
+		}
+		k, err := ecdh.P256().NewPrivateKey(d)
+		if err != nil {
+			continue
+		}
+		return b64.EncodeToString(k.PublicKey().Bytes()), b64.EncodeToString(k.Bytes()), nil
+	}
+	return "", "", errors.New("push: could not derive VAPID keys")
+}
+
 // NewSender loads a VAPID key pair.
 func NewSender(publicKey, privateKey, subject string) (*Sender, error) {
 	d, err := b64.DecodeString(privateKey)

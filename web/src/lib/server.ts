@@ -91,8 +91,23 @@ export async function enablePush(): Promise<void> {
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') throw new Error('Notifications are blocked. Allow them in your browser settings, then try again.')
   const reg = await navigator.serviceWorker.ready
-  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key.publicKey) }))
+  const serverKey = keyBytes(key.publicKey)
+  let sub = await reg.pushManager.getSubscription()
+  // A subscription made for other keys (the server's keys changed, or this is
+  // another server) can no longer receive this server's notifications.
+  if (sub && !sameKey(sub.options.applicationServerKey, serverKey)) {
+    await sub.unsubscribe()
+    sub = null
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey })
   await api('/v1/push/subscriptions', { method: 'POST', body: JSON.stringify(sub.toJSON()) })
+}
+
+/** Whether a subscription's key is the server's; true when the browser does not say. */
+export function sameKey(subscribed: ArrayBuffer | null, serverKey: Uint8Array): boolean {
+  if (!subscribed) return true
+  const a = new Uint8Array(subscribed)
+  return a.length === serverKey.length && a.every((b, i) => b === serverKey[i])
 }
 
 export async function disablePush(): Promise<void> {

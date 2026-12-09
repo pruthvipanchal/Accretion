@@ -1,0 +1,27 @@
+# Render Blueprint: Accretion as one free web service (the app and its API
+# in one container, built from the Dockerfile in this folder). The data lives
+# in a free Neon Postgres database, because a free Render service forgets
+# its files whenever it restarts or sleeps. Step by step: DEPLOY.md.
+services:
+  - type: web
+    name: accretion
+    runtime: docker
+    plan: free
+    # Closest to you: oregon, ohio, virginia, frankfurt or singapore. Put the
+    # Neon database in the same part of the world.
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: ACCRETION_ENV
+        value: production
+      # Paste the Neon connection string when Render asks for it.
+      - key: ACCRETION_DATABASE_URL
+        sync: false
+      # Signs sign-in tokens and derives the keys for reminder notifications.
+      - key: ACCRETION_JWT_SECRET
+        generateValue: true
+      # Render's proxy tells the app each visitor's address.
+      - key: ACCRETION_TRUST_PROXY
+        value: "true"

@@ -1,0 +1,11 @@
+# Build context for the all-in-one Dockerfile at the repository root.
+.git
+.github
+**/node_modules
+web/dist
+web/dev-dist
+backend/bin
+backend/data
+docs
+.env
+.env.*

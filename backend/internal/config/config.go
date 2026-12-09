@@ -48,6 +48,10 @@ type Config struct {
 	RunWorker  bool
 	WorkerAddr string
 
+	// WebDir is a built PWA (web/dist) to serve at "/" with the API under
+	// "/api", so one process hosts all of Accretion. Empty serves the API only.
+	WebDir string
+
 	LogLevel  string
 	LogFormat string
 }
@@ -96,11 +100,29 @@ func list(v string) []string {
 	return out
 }
 
+// defaultAddr honours PORT, which hosting platforms (Render, Fly.io,
+// Railway, Cloud Run, Koyeb) set to the port they route traffic to.
+func defaultAddr() string {
+	if p := strings.TrimSpace(os.Getenv("PORT")); p != "" {
+		return ":" + p
+	}
+	return ":8080"
+}
+
+// defaultSubject is the contact push services see in VAPID tokens: the
+// site's own URL where the platform publishes it, else a placeholder.
+func defaultSubject() string {
+	if u := strings.TrimSpace(os.Getenv("RENDER_EXTERNAL_URL")); strings.HasPrefix(u, "https://") {
+		return u
+	}
+	return "mailto:admin@localhost"
+}
+
 // Load reads the environment.
 func Load() (Config, error) {
 	c := Config{
 		Env:              env("ENV", "development"),
-		Addr:             env("ADDR", ":8080"),
+		Addr:             env("ADDR", defaultAddr()),
 		DatabaseURL:      env("DATABASE_URL", ""),
 		DBDriver:         env("DB_DRIVER", "pgx"),
 		DataFile:         env("DATA_FILE", ""),
@@ -114,9 +136,10 @@ func Load() (Config, error) {
 		AnthropicBaseURL: env("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
 		VAPIDPublicKey:   env("VAPID_PUBLIC_KEY", ""),
 		VAPIDPrivateKey:  env("VAPID_PRIVATE_KEY", ""),
-		VAPIDSubject:     env("VAPID_SUBJECT", "mailto:admin@localhost"),
+		VAPIDSubject:     env("VAPID_SUBJECT", defaultSubject()),
 		PushAllowedHosts: list(env("PUSH_ALLOWED_HOSTS", "")),
 		WorkerAddr:       env("WORKER_ADDR", ":8081"),
+		WebDir:           env("WEB_DIR", ""),
 		LogLevel:         env("LOG_LEVEL", "info"),
 		LogFormat:        env("LOG_FORMAT", ""),
 	}

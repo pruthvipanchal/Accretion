@@ -19,6 +19,7 @@ import (
 	"github.com/pruthvipanchal/accretion/backend/internal/httpapi"
 	"github.com/pruthvipanchal/accretion/backend/internal/reminders"
 	"github.com/pruthvipanchal/accretion/backend/internal/syncsvc"
+	"github.com/pruthvipanchal/accretion/backend/internal/webapp"
 )
 
 var version = "dev"
@@ -80,9 +81,18 @@ func run() error {
 		go d.Run(ctx)
 	}
 
+	handler := srv.Handler()
+	if cfg.WebDir != "" {
+		site, err := webapp.New(cfg.WebDir)
+		if err != nil {
+			return err
+		}
+		handler = webapp.Mount(handler, site)
+	}
+
 	httpServer := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           srv.Handler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      120 * time.Second, // AI reviews can take a while
@@ -90,7 +100,7 @@ func run() error {
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	log.Info("accretion api starting", "addr", cfg.Addr, "version", version, "env", cfg.Env, "store", storeKind,
-		"coordination", coordKind, "ai", coachSvc.Enabled(), "push", sender != nil, "reminders_in_process", cfg.RunWorker && sender != nil)
+		"coordination", coordKind, "ai", coachSvc.Enabled(), "push", sender != nil, "reminders_in_process", cfg.RunWorker && sender != nil, "web_app", cfg.WebDir)
 	if cfg.GeneratedSecret {
 		log.Warn("ACCRETION_JWT_SECRET not set: using a random secret, sessions end when the server restarts")
 	}

@@ -4,7 +4,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getKV } from '../db/db'
-import { probeServer } from '../lib/server'
+import { probeServer, sameKey } from '../lib/server'
 import { login, parseBody } from './api'
 
 const html = (status = 200) => new Response('<!doctype html><title>Accretion</title>', { status, headers: { 'content-type': 'text/html' } })
@@ -70,5 +70,19 @@ describe('probeServer', () => {
     )
     expect(await probeServer()).toBe('unknown')
     expect(await getKV('server')).toBe('absent') // an offline start keeps what we knew
+  })
+})
+
+describe('sameKey', () => {
+  const key = new Uint8Array([4, 1, 2, 3])
+  it('matches the key a subscription was made with', () => {
+    expect(sameKey(new Uint8Array([4, 1, 2, 3]).buffer, key)).toBe(true)
+  })
+  it('spots a subscription made for other keys', () => {
+    expect(sameKey(new Uint8Array([4, 9, 9, 9]).buffer, key)).toBe(false)
+    expect(sameKey(new Uint8Array([4, 1, 2]).buffer, key)).toBe(false)
+  })
+  it('keeps the subscription when the browser does not report its key', () => {
+    expect(sameKey(null, key)).toBe(true)
   })
 })

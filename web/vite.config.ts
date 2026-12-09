@@ -5,7 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
 
 // The API is reached through /api in every environment: the Vite proxy in
-// development and nginx in the container image, so the app never needs CORS.
+// development, nginx in the docker-compose stack and the Go server itself in
+// the all-in-one image, so the app never needs CORS.
 const api = {
   '/api': {
     target: process.env.ACCRETION_API_ORIGIN ?? 'http://localhost:8080',

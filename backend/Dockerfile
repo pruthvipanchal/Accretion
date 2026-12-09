@@ -1,12 +1,13 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.24-alpine AS build
+FROM golang:1.25-alpine AS build
 WORKDIR /src
 COPY . .
 # The core module has no third-party dependencies. The production image links
 # the pgx Postgres driver (build tag "postgres"); `go get` pins it here and
-# verifies it against the Go checksum database.
-ARG PGX_VERSION=v5.7.2
+# verifies it against the Go checksum database. pgx 5.9+ understands the
+# channel_binding option in hosted Postgres URLs (Neon) and needs Go 1.25.
+ARG PGX_VERSION=v5.13.0
 RUN go get github.com/jackc/pgx/v5@${PGX_VERSION} && go mod tidy
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -tags postgres -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api \

@@ -138,3 +138,25 @@ func TestEndpointAllowList(t *testing.T) {
 		}
 	}
 }
+
+func TestDeriveVAPIDKeys(t *testing.T) {
+	secret := []byte("a-server-secret-that-is-long-enough-1234")
+	pub, priv, err := DeriveVAPIDKeys(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewSender(pub, priv, "https://accretion.example"); err != nil {
+		t.Fatalf("derived keys are not a usable pair: %v", err)
+	}
+	pub2, priv2, _ := DeriveVAPIDKeys(append([]byte(nil), secret...))
+	if pub2 != pub || priv2 != priv {
+		t.Error("the same secret derived different keys; subscriptions would break on restart")
+	}
+	other, _, _ := DeriveVAPIDKeys([]byte("another-server-secret-that-is-long-enough"))
+	if other == pub {
+		t.Error("different secrets derived the same keys")
+	}
+	if _, _, err := DeriveVAPIDKeys([]byte("short")); err == nil {
+		t.Error("a short secret was accepted")
+	}
+}

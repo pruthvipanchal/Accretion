@@ -83,10 +83,20 @@ func OpenCoord(ctx context.Context, cfg config.Config) (coord.Coordinator, strin
 
 // NewPush returns a Web Push sender, or nil when VAPID keys are not set.
 func NewPush(cfg config.Config) (*push.Sender, error) {
-	if cfg.VAPIDPublicKey == "" {
-		return nil, nil
+	pub, priv := cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey
+	if pub == "" {
+		// Without configured keys, derive a stable pair from the JWT secret
+		// so reminders work with no extra setup. A secret generated at boot
+		// changes on restart and would orphan subscriptions: no push then.
+		if cfg.GeneratedSecret {
+			return nil, nil
+		}
+		var err error
+		if pub, priv, err = push.DeriveVAPIDKeys([]byte(cfg.JWTSecret)); err != nil {
+			return nil, err
+		}
 	}
-	s, err := push.NewSender(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
+	s, err := push.NewSender(pub, priv, cfg.VAPIDSubject)
 	if err != nil {
 		return nil, err
 	}
