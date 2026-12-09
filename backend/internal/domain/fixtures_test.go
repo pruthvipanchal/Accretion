@@ -35,10 +35,39 @@ type fixtureCase struct {
 }
 
 type fixtureExpect struct {
-	Habits      map[string]habitExpect `json:"habits"`
-	XP          XP                     `json:"xp"`
-	Level       Level                  `json:"level"`
-	PerfectDays []Date                 `json:"perfectDays"`
+	Habits       map[string]habitExpect `json:"habits"`
+	XP           XP                     `json:"xp"`
+	Level        Level                  `json:"level"`
+	PerfectDays  []Date                 `json:"perfectDays"`
+	Stats        Stats                  `json:"stats"`
+	Achievements map[string]int         `json:"achievements"` // id → progress
+	Analytics    analyticsExpect        `json:"analytics"`
+}
+
+// analyticsExpect is a compact projection of Analytics (the full heatmap
+// would bloat the file, so it is summarised).
+type analyticsExpect struct {
+	Overall      Overall       `json:"overall"`
+	HeatmapDays  int           `json:"heatmapDays"`
+	HeatmapDue   int           `json:"heatmapDue"`
+	HeatmapDone  float64       `json:"heatmapDone"`
+	Weekdays     []WeekdayStat `json:"weekdays"`
+	Hours        []int         `json:"hours"`
+	Habits       []habitRow    `json:"habits"`
+	Correlations []Correlation `json:"correlations"`
+}
+
+type habitRow struct {
+	ID           string          `json:"id"`
+	Today        DayStatus       `json:"today"`
+	Rate30       float64         `json:"rate30"`
+	TotalDone    int             `json:"totalDone"`
+	BestWeekday  int             `json:"bestWeekday"`
+	WorstWeekday int             `json:"worstWeekday"`
+	PeakHour     int             `json:"peakHour"`
+	AgeDays      int             `json:"ageDays"`
+	Archived     bool            `json:"archived"`
+	Period       *PeriodProgress `json:"period,omitempty"`
 }
 
 type habitExpect struct {
@@ -77,6 +106,25 @@ func expectFor(c fixtureCase) fixtureExpect {
 	if e.PerfectDays == nil {
 		e.PerfectDays = []Date{}
 	}
+	e.Stats = ComputeStats(c.Habits, logs, c.Today, c.WeekStart)
+	e.Achievements = map[string]int{}
+	for _, a := range ComputeAchievements(e.Stats) {
+		e.Achievements[a.ID] = a.Progress
+	}
+	an := ComputeAnalytics(c.Habits, c.Entries, c.Today, c.WeekStart)
+	ae := analyticsExpect{Overall: an.Overall, HeatmapDays: len(an.Heatmap), Weekdays: an.Weekdays, Hours: an.Hours, Correlations: an.Correlations}
+	for _, cell := range an.Heatmap {
+		ae.HeatmapDue += cell.Due
+		ae.HeatmapDone += cell.Done
+	}
+	if ae.Correlations == nil {
+		ae.Correlations = []Correlation{}
+	}
+	for _, r := range an.Habits {
+		ae.Habits = append(ae.Habits, habitRow{ID: r.ID, Today: r.Today, Rate30: r.Rate30, TotalDone: r.TotalDone, BestWeekday: r.BestWeekday,
+			WorstWeekday: r.WorstWeekday, PeakHour: r.PeakHour, AgeDays: r.AgeDays, Archived: r.Archived, Period: r.Period})
+	}
+	e.Analytics = ae
 	return e
 }
 
@@ -172,7 +220,10 @@ func fixtureCases() []fixtureCase {
 	for day := d("2026-01-01"); day <= d("2026-12-09"); day++ {
 		switch r := next() % 10; {
 		case r < 6:
-			longEntries = append(longEntries, entry(long, day.String(), 30+float64(next()%20), false))
+			e := entry(long, day.String(), 30+float64(next()%20), false)
+			tod := int(360 + next()%180) // 06:00-08:59
+			e.TimeOfDay = &tod
+			longEntries = append(longEntries, e)
 		case r < 8:
 			longEntries = append(longEntries, entry(long, day.String(), float64(5+next()%20), false))
 		case r == 8:
@@ -183,6 +234,30 @@ func fixtureCases() []fixtureCase {
 		}
 	}
 	cases = append(cases, fixtureCase{Name: "long irregular history", Today: d("2026-12-09"), WeekStart: 1, Habits: []Habit{long, stretch}, Entries: longEntries})
+
+	// Two habits that move together and one that ignores them.
+	gym2 := hab("19191919", "Workout", func(h *Habit) { h.StartDate = d("2026-10-01") })
+	shake := hab("20202020", "Protein shake", func(h *Habit) { h.StartDate = d("2026-10-01") })
+	news := hab("21212121", "Read news", func(h *Habit) { h.StartDate = d("2026-10-01") })
+	var pairEntries []Entry
+	seed = 7
+	for day := d("2026-10-01"); day < d("2026-12-09"); day++ {
+		if next()%10 < 6 {
+			e := entry(gym2, day.String(), 1, false)
+			tod := 18*60 + int(next()%60)
+			e.TimeOfDay = &tod
+			pairEntries = append(pairEntries, e)
+			if next()%10 < 9 {
+				pairEntries = append(pairEntries, entry(shake, day.String(), 1, false))
+			}
+		} else if next()%10 < 2 {
+			pairEntries = append(pairEntries, entry(shake, day.String(), 1, false))
+		}
+		if day.Weekday() != 1 && next()%10 < 8 {
+			pairEntries = append(pairEntries, entry(news, day.String(), 1, false))
+		}
+	}
+	cases = append(cases, fixtureCase{Name: "correlated habits and weekday gaps", Today: d("2026-12-09"), WeekStart: 1, Habits: []Habit{gym2, shake, news}, Entries: pairEntries})
 
 	for i := range cases {
 		cases[i].Expect = expectFor(cases[i])
