@@ -1,0 +1,67 @@
+# Full stack: Postgres, Redis, API, worker and the PWA behind nginx.
+#   make keys   # once: writes .env with a JWT secret and VAPID keys
+#   docker compose up --build
+#   open http://localhost:8000
+
+x-backend-env: &backend-env
+  ACCRETION_DATABASE_URL: postgres://accretion:accretion@postgres:5432/accretion?sslmode=disable
+  ACCRETION_REDIS_ADDR: redis:6379
+  ACCRETION_LOG_FORMAT: json
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: accretion
+      POSTGRES_PASSWORD: accretion
+      POSTGRES_DB: accretion
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U accretion"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    image: accretion-backend:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *backend-env
+      ACCRETION_TRUST_PROXY: "true"
+      ACCRETION_RUN_WORKER: "false"
+      ACCRETION_CORS_ORIGINS: http://localhost:8000
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    image: accretion-backend:local
+    entrypoint: ["/usr/local/bin/worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *backend-env
+    depends_on:
+      api: { condition: service_started }
+
+  web:
+    build: ./web
+    ports:
+      - "8000:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

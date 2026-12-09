@@ -1,0 +1,32 @@
+.PHONY: help api web test test-go test-web fixtures keys up down
+
+help: ## Show targets
+	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+
+api: ## Run the API with the embedded file store (no Postgres or Redis needed)
+	cd backend && ACCRETION_DATA_FILE=data/accretion.json go run ./cmd/api
+
+web: ## Run the PWA dev server on :5173 (proxies /api to :8080)
+	cd web && npm run dev
+
+test: test-go test-web ## Run every test
+
+test-go: ## Format check, vet and test the backend
+	cd backend && test -z "$$(gofmt -l .)" && go vet ./... && go test ./...
+
+test-web: ## Typecheck and test the web app
+	cd web && npm run typecheck && npm test
+
+fixtures: ## Regenerate the shared engine fixtures from the Go engine
+	cd backend && go test ./internal/domain -run TestGoldenFixtures -update
+
+keys: ## Write .env with fresh secrets (refuses to overwrite)
+	@test ! -f .env || (echo ".env already exists" && exit 1)
+	cd backend && go run ./cmd/keygen > ../.env && echo "ACCRETION_ENV=development" >> ../.env
+	@echo "wrote .env"
+
+up: ## Start the full stack with Docker Compose on http://localhost:8000
+	docker compose up --build
+
+down: ## Stop the stack
+	docker compose down
