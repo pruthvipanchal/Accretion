@@ -1,0 +1,25 @@
+# Go
+/backend/bin/
+*.test
+*.out
+coverage.*
+
+# Local data from the embedded store
+/backend/data/
+*.json.tmp
+
+# Node / web
+node_modules/
+/web/dist/
+/web/dev-dist/
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
