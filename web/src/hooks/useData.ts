@@ -6,6 +6,8 @@ import { type Day, localDay } from '../engine/date'
 import { buildLogs } from '../engine/evaluate'
 import { computeProfile } from '../engine/progress'
 import type { User } from '../sync/api'
+import type { DemoState } from '../lib/demo'
+import type { ServerState } from '../lib/server'
 import { type SyncState, sync } from '../sync/engine'
 
 /** The local calendar day, kept current across midnight and app resumes. */
@@ -48,6 +50,16 @@ export function useWeekStart(): number {
   return useKV<number>('weekStart', 1)
 }
 
+/** Whether this deployment has an Accretion server (sync, AI coach, reminders). */
+export function useServer(): ServerState {
+  return useKV<ServerState>('server', 'unknown')
+}
+
+/** Present while the sample data is loaded. */
+export function useDemo(): DemoState | null {
+  return useKV<DemoState | null>('demo', null)
+}
+
 export function useSyncState(): SyncState {
   const [s, setS] = useState(sync.state)
   useEffect(() => sync.subscribe(setS), [])
@@ -62,7 +74,9 @@ export function useModel() {
   const weekStart = useWeekStart()
   return useMemo(() => {
     if (!habits || !entries) return null
-    const active = habits.filter((h) => !h.archivedOn || h.archivedOn >= todayISO(today))
+    // Archived means archived from the moment the user says so, even when the
+    // archive day (the last tracked day) is today.
+    const active = habits.filter((h) => !h.archivedOn)
     const logs = buildLogs(entries)
     return {
       habits,
@@ -75,10 +89,6 @@ export function useModel() {
       profile: computeProfile(habits, logs, today, weekStart),
     }
   }, [habits, entries, today, weekStart])
-}
-
-function todayISO(d: Day): string {
-  return new Date(d * 86_400_000).toISOString().slice(0, 10)
 }
 
 export type Model = NonNullable<ReturnType<typeof useModel>>

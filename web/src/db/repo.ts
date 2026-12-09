@@ -3,6 +3,7 @@
 // Repeated edits to one record before a sync collapse into a single outbox
 // item, because last-writer-wins only ever needs the newest version.
 import { type Day, formatDay, localDay, localMinute } from '../engine/date'
+import type { HabitLog } from '../engine/evaluate'
 import type { Entry, Habit } from '../engine/types'
 import { nextHLC, uuidv7 } from './clock'
 import { type EntityName, type LocalEntry, db, plain } from './db'
@@ -19,6 +20,9 @@ export function onLocalChange(fn: Listener): () => void {
 function changed() {
   for (const fn of listeners) fn()
 }
+
+/** For writers outside this module (sample data) that touch the outbox. */
+export const notifyLocalChange = changed
 
 async function enqueue(entity: EntityName, id: string, op: 'upsert' | 'delete', hlc: string, data?: Habit | Entry) {
   await db.outbox.where('[entity+id]').equals([entity, id]).delete()
@@ -42,6 +46,33 @@ export async function deleteHabit(id: string): Promise<void> {
     const h = await db.habits.get(id)
     if (h) await db.habits.put({ ...h, hlc, deleted: 1 })
     await enqueue('habit', id, 'delete', hlc)
+  })
+  changed()
+}
+
+/**
+ * The day to archive a habit on. The archive day is the last tracked day, so
+ * archiving something still open today as of today would record a miss: use
+ * yesterday unless anything was logged today. Quit habits count today as
+ * clean until a slip, so they keep it.
+ */
+export function archiveDayFor(habit: Habit, today: Day, log: HabitLog | undefined): Day {
+  if (habit.kind === 'quit' || (log?.get(today)?.count ?? 0) > 0) return today
+  return today - 1
+}
+
+/** Persist a new order for the given habits (first = top of Today). */
+export async function reorderHabits(ordered: readonly Habit[]): Promise<void> {
+  const updates = ordered.map((h, i) => ({ h, sortOrder: i + 1 })).filter(({ h, sortOrder }) => h.sortOrder !== sortOrder)
+  if (!updates.length) return
+  await db.transaction('rw', db.habits, db.outbox, async () => {
+    for (const { h, sortOrder } of updates) {
+      const { hlc: _h, deleted: _d, ...doc } = h as Habit & { hlc?: string; deleted?: number }
+      const next: Habit = { ...doc, sortOrder }
+      const hlc = nextHLC()
+      await db.habits.put({ ...next, hlc, deleted: 0 })
+      await enqueue('habit', next.id, 'upsert', hlc, next)
+    }
   })
   changed()
 }
@@ -153,10 +184,33 @@ export async function setNote(habit: Habit, day: Day, note: string): Promise<voi
   changed()
 }
 
+/**
+ * Write records restored from a backup file. Each one gets a fresh clock and
+ * is queued for sync; importing the same file twice changes nothing more.
+ */
+export async function importRecords(habits: readonly Habit[], entries: readonly Entry[]): Promise<void> {
+  await db.transaction('rw', db.habits, db.entries, db.outbox, async () => {
+    for (const habit of habits) {
+      const hlc = nextHLC()
+      await db.habits.put({ ...habit, hlc, deleted: 0 })
+      await enqueue('habit', habit.id, 'upsert', hlc, habit)
+    }
+    for (const entry of entries) {
+      const hlc = nextHLC()
+      await db.entries.put({ ...entry, hlc, deleted: 0 })
+      await enqueue('entry', entry.id, 'upsert', hlc, entry)
+    }
+  })
+  changed()
+}
+
 /** Wipe local data (used on sign-out). The device id is kept. */
 export async function clearLocalData(): Promise<void> {
   await db.transaction('rw', [db.habits, db.entries, db.outbox, db.kv], async () => {
+    // Whether this deployment has a server does not depend on who is signed in.
+    const server = await db.kv.get('server')
     await Promise.all([db.habits.clear(), db.entries.clear(), db.outbox.clear(), db.kv.clear()])
+    if (server) await db.kv.put(server)
   })
   changed()
 }

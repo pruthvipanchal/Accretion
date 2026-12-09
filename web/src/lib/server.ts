@@ -1,6 +1,38 @@
 // Calls that need the server: the AI coach, push subscriptions, settings.
+import { setKV } from '../db/db'
 import type { Kind, Measure, Schedule } from '../engine/types'
-import { API_BASE, ApiError, api } from '../sync/api'
+import { API_BASE, ApiError, api, parseBody } from '../sync/api'
+
+/**
+ * Whether this deployment has an Accretion server. "absent" means the app
+ * is hosted as static files only (it still works fully on the device);
+ * "unknown" covers offline starts and servers that are waking up.
+ */
+export type ServerState = 'unknown' | 'online' | 'absent'
+
+/** Ask the server whether it is there and remember a definite answer. */
+export async function probeServer(timeoutMs = 90_000): Promise<ServerState> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${API_BASE}/healthz`, { signal: ctrl.signal, cache: 'no-store' })
+    const body = parseBody(await res.text())
+    if (res.ok && body?.status === 'ok') {
+      await setKV('server', 'online')
+      return 'online'
+    }
+    // A static host answers with its HTML fallback page or a 404.
+    if ((res.ok && body === null) || res.status === 404 || res.status === 405) {
+      await setKV('server', 'absent')
+      return 'absent'
+    }
+    return 'unknown'
+  } catch {
+    return 'unknown' // offline, or the server is unreachable right now
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export interface Review {
   weekStart: string

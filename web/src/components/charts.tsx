@@ -1,7 +1,7 @@
 // Charts follow the dataviz rules: one validated single-hue ramp for
 // magnitude, thin marks with 2px surface gaps, 4px rounded data ends,
 // hover tooltips on every mark, and a table alternative for screen readers.
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { type PointerEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { type Day, MONTH_SHORT, WEEKDAY_SHORT, monthOf, shortLabel, weekStartOf } from '../engine/date'
 import { heatColor } from './WeekStrip'
 
@@ -18,6 +18,26 @@ function Tooltip({ tip }: { tip: Tip | null }) {
       {tip.text}
     </div>
   )
+}
+
+/**
+ * The rendered width of a chart's box, so charts draw at 1:1 scale: text
+ * stays 11px and bars keep their proportions on any screen.
+ */
+function useWidth(fallback: number): [RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(fallback)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width)
+      if (w > 0) setWidth(Math.max(240, w))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width]
 }
 
 export interface HeatDatum {
@@ -83,7 +103,7 @@ export function Heatmap({ data, weekStart, weeks: maxWeeks = 26, label }: { data
     <figure className="chart" style={{ margin: 0 }}>
       <div className="heatmap">
         <div style={{ position: 'relative', minWidth: width }}>
-          <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+          <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} style={{ maxWidth: Math.round(width * 1.35) }}>
             {months}
             {[1, 3, 5].map((r) => (
               <text key={r} x={0} y={top + r * (cell + gap) + 10} fontSize={10} fill="var(--muted)">
@@ -123,18 +143,18 @@ export function Bars({
   tickEvery?: number
 }) {
   const [tip, setTip] = useState<Tip | null>(null)
+  const [box, width] = useWidth(360)
   const n = values.length
-  const width = 360
   const height = 150
   const base = 124
   const top = 16
   const slot = width / n
-  const bar = Math.min(24, slot - 2)
+  const bar = Math.min(28, slot - 4)
   const peak = max ?? Math.max(1, ...values)
   const hi = values.indexOf(Math.max(...values))
   return (
     <figure className="chart" style={{ margin: 0 }}>
-      <div style={{ position: 'relative' }}>
+      <div ref={box} style={{ position: 'relative' }}>
         <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={caption}>
           <line x1={0} x2={width} y1={base + 0.5} y2={base + 0.5} stroke="var(--hairline)" strokeWidth={1} />
           {values.map((v, i) => {
@@ -156,7 +176,7 @@ export function Bars({
                 />
                 {h > 0 ? <path d={d} fill="var(--heat-3)" pointerEvents="none" /> : null}
                 {i === hi && v > 0 ? (
-                  <text x={x + bar / 2} y={base - h - 5} textAnchor="middle" fontSize={11} fill="var(--starlight)" pointerEvents="none">
+                  <text x={x + bar / 2} y={base - h - 5} textAnchor="middle" fontSize={11} fill="var(--text)" pointerEvents="none">
                     {format(v, i)}
                   </text>
                 ) : null}
@@ -190,9 +210,9 @@ export function Bars({
 export function Sparkline({ points, label }: { points: { date: Day; score: number }[]; label: string }) {
   const [hover, setHover] = useState<number | null>(null)
   const ref = useRef<SVGSVGElement>(null)
+  const [box, width] = useWidth(360)
   if (points.length < 2) return null
-  const width = 360
-  const height = 90
+  const height = 96
   const pad = 6
   const last = points.length - 1
   const x = (i: number) => pad + (i * (width - 2 * pad)) / last
@@ -207,13 +227,13 @@ export function Sparkline({ points, label }: { points: { date: Day; score: numbe
   const h = hover ?? last
   return (
     <figure className="chart" style={{ margin: 0 }}>
-      <div style={{ position: 'relative' }}>
+      <div ref={box} style={{ position: 'relative' }}>
         <svg ref={ref} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} onPointerMove={move} onPointerLeave={() => setHover(null)}>
           <line x1={0} x2={width} y1={y(0.5)} y2={y(0.5)} stroke="var(--hairline)" strokeWidth={1} />
-          <path d={area} fill="var(--amber)" opacity={0.1} />
-          <path d={line} fill="none" stroke="var(--amber)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path d={area} fill="var(--chart-ink)" opacity={0.12} />
+          <path d={line} fill="none" stroke="var(--chart-ink)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {hover !== null ? <line x1={x(h)} x2={x(h)} y1={pad} y2={height - pad} stroke="var(--muted)" strokeWidth={1} /> : null}
-          <circle cx={x(h)} cy={y(points[h].score)} r={4} fill="var(--amber)" stroke="var(--sky)" strokeWidth={2} />
+          <circle cx={x(h)} cy={y(points[h].score)} r={4} fill="var(--chart-ink)" stroke="var(--bg)" strokeWidth={2} />
         </svg>
         <Tooltip tip={hover !== null ? { x: x(h) / width, y: y(points[h].score) / height, text: `${shortLabel(points[h].date)}: ${Math.round(points[h].score * 100)}%` } : null} />
       </div>

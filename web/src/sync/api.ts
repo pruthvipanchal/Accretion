@@ -57,6 +57,19 @@ async function storeSession(s: SessionResponse) {
   emit(s.user)
 }
 
+export const NO_SERVER = 'Sync isn’t available here: this copy of Accretion runs without a server.'
+
+/** The JSON object in a response body; {} when empty; null when it isn't JSON. */
+export function parseBody(text: string): Record<string, unknown> | null {
+  if (!text.trim()) return {}
+  try {
+    const v: unknown = JSON.parse(text)
+    return typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
 async function raw<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body !== undefined) headers.set('Content-Type', 'application/json')
@@ -68,7 +81,13 @@ async function raw<T>(path: string, init: RequestInit = {}, token?: string): Pro
     throw new ApiError(0, 'offline', 'You appear to be offline.')
   }
   if (res.status === 204) return undefined as T
-  const body = await res.json().catch(() => ({}))
+  const body = parseBody(await res.text().catch(() => ''))
+  if (body === null) {
+    // Not the API: a static host's HTML fallback, or a proxy's error page.
+    // Never treat that as success, or a sign-in would store an empty session.
+    if (res.ok || res.status === 404) throw new ApiError(404, 'no_server', NO_SERVER)
+    throw new ApiError(res.status, 'unavailable', 'The server is unavailable right now. Try again in a minute.')
+  }
   if (!res.ok) {
     const err = (body as { error?: { code: string; message: string } }).error
     throw new ApiError(res.status, err?.code ?? 'http_error', err?.message ?? res.statusText)

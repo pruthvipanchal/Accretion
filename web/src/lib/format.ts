@@ -1,5 +1,12 @@
-import { WEEKDAY_SHORT } from '../engine/date'
+import { type Day, WEEKDAY_NAMES, WEEKDAY_SHORT, dayOfMonth, monthOf, weekday } from '../engine/date'
 import type { Habit, Schedule, StreakUnit } from '../engine/types'
+
+const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** "Wednesday 9 December". The UI is English, so dates are too. */
+export function longDate(d: Day): string {
+  return `${WEEKDAY_NAMES[weekday(d)]} ${dayOfMonth(d)} ${MONTH_LONG[monthOf(d)]}`
+}
 
 export function describeSchedule(s: Schedule): string {
   switch (s.type) {

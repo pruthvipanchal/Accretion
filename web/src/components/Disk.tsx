@@ -26,9 +26,20 @@ function hash(s: string): number {
 
 function colorFor(o: Orbit): string {
   if (o.habit.kind === 'quit') return o.status === 'missed' ? 'var(--ember)' : 'var(--ice)'
-  if (o.streak.current >= 30) return 'var(--corona)'
-  if (o.streak.current >= 7) return 'var(--gold)'
-  return 'var(--amber)'
+  if (o.streak.current >= 30) return 'var(--orbit-3)'
+  if (o.streak.current >= 7) return 'var(--orbit-2)'
+  return 'var(--orbit-1)'
+}
+
+/** Faint orbits waiting to be claimed, for an empty disk. */
+function GhostRings() {
+  return (
+    <g>
+      {[78, 112, 146].map((rx) => (
+        <ellipse key={rx} cx={CX} cy={CY} rx={rx} ry={rx * TILT} fill="none" stroke="var(--dust)" strokeOpacity={0.4} strokeWidth={1.25} strokeDasharray="2 7" strokeLinecap="round" />
+      ))}
+    </g>
+  )
 }
 
 function Rings({ orbits, front }: { orbits: Orbit[]; front?: boolean }) {
@@ -36,7 +47,7 @@ function Rings({ orbits, front }: { orbits: Orbit[]; front?: boolean }) {
   return (
     <g clipPath={front ? 'url(#disk-front)' : undefined}>
       {orbits.map((o, i) => {
-        const rx = n === 1 ? 140 : 72 + (i * (118 / (n - 1)))
+        const rx = n === 1 ? 140 : 72 + i * (118 / (n - 1))
         const ry = rx * TILT
         const lit = o.progress > 0
         const color = colorFor(o)
@@ -64,16 +75,7 @@ function Rings({ orbits, front }: { orbits: Orbit[]; front?: boolean }) {
               const t = ((seed >>> (g % 24)) % 1000) / 1000
               const a = (g / grains + t * 0.08) * Math.PI * 2 * o.progress
               const jitter = (((seed >>> ((g * 3) % 29)) % 100) / 100 - 0.5) * 8
-              return (
-                <circle
-                  key={g}
-                  cx={CX + (rx + jitter) * Math.cos(a)}
-                  cy={CY + (ry + jitter * TILT) * Math.sin(a)}
-                  r={g % 3 === 0 ? 1.8 : 1.1}
-                  fill={color}
-                  opacity={0.75}
-                />
-              )
+              return <circle key={g} cx={CX + (rx + jitter) * Math.cos(a)} cy={CY + (ry + jitter * TILT) * Math.sin(a)} r={g % 3 === 0 ? 1.8 : 1.1} fill={color} opacity={0.75} />
             })}
           </g>
         )
@@ -101,9 +103,9 @@ export function Disk({ orbits, level }: { orbits: Orbit[]; level: number }) {
             <rect x={0} y={CY} width={W} height={H - CY} />
           </clipPath>
         </defs>
-        <Rings orbits={orbits} />
+        {orbits.length ? <Rings orbits={orbits} /> : <GhostRings />}
         <circle cx={CX} cy={CY} r={core * 3} fill="url(#core-glow)" />
-        <circle cx={CX} cy={CY} r={core} fill="url(#core-heat)" />
+        <circle className="disk__core" cx={CX} cy={CY} r={core} fill="url(#core-heat)" />
         <Rings orbits={orbits} front />
       </svg>
     </div>

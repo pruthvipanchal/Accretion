@@ -19,15 +19,22 @@ export function useLocation(): { path: string; query: URLSearchParams } {
   return { path: url.pathname, query: url.searchParams }
 }
 
+// Each entry records how deep inside the app it is, so Back never leaves the
+// app for whatever page the user came from (history.length can't tell).
+function depth(): number {
+  const idx = (history.state as { idx?: unknown } | null)?.idx
+  return typeof idx === 'number' ? idx : 0
+}
+
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
-  if (opts.replace) history.replaceState(null, '', to)
-  else history.pushState(null, '', to)
+  if (opts.replace) history.replaceState({ idx: depth() }, '', to)
+  else history.pushState({ idx: depth() + 1 }, '', to)
   window.dispatchEvent(new Event(EVENT))
   window.scrollTo({ top: 0 })
 }
 
 export function back(fallback = '/') {
-  if (history.length > 1) history.back()
+  if (depth() > 0) history.back()
   else navigate(fallback, { replace: true })
 }
 

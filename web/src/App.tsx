@@ -1,29 +1,16 @@
-import { useEffect, useState } from 'react'
-import { TabBar } from './components/Shell'
+import { useEffect } from 'react'
+import { DialogHost } from './components/DialogHost'
+import { SideNav, TabBar } from './components/Shell'
+import { Toaster } from './components/Toaster'
 import { match, navigate, useLocation } from './lib/router'
 import { Account } from './pages/Account'
 import { Coach } from './pages/Coach'
 import { HabitDetail } from './pages/HabitDetail'
 import { HabitEditor } from './pages/HabitEditor'
 import { Insights } from './pages/Insights'
+import { ManageHabits } from './pages/ManageHabits'
 import { Profile } from './pages/Profile'
 import { Today } from './pages/Today'
-
-function UpdateToast() {
-  const [worker, setWorker] = useState<ServiceWorker | null>(null)
-  useEffect(() => {
-    const on = (e: Event) => setWorker((e as CustomEvent<ServiceWorker>).detail)
-    window.addEventListener('accretion:update', on)
-    return () => window.removeEventListener('accretion:update', on)
-  }, [])
-  if (!worker) return null
-  return (
-    <div className="toast" role="status">
-      A new version is ready
-      <button onClick={() => worker.postMessage({ type: 'SKIP_WAITING' })}>Reload</button>
-    </div>
-  )
-}
 
 export function App() {
   const { path, query } = useLocation()
@@ -42,6 +29,7 @@ export function App() {
   else if (path === '/coach') page = <Coach />
   else if (path === '/profile') page = <Profile />
   else if (path === '/account') page = <Account />
+  else if (path === '/habits') page = <ManageHabits />
   else if (path === '/habits/new') {
     page = <HabitEditor />
     tabs = false
@@ -52,10 +40,14 @@ export function App() {
   else page = <Today />
 
   return (
-    <>
-      <main className="shell">{page}</main>
+    <div className="app" data-tabs={tabs}>
+      <SideNav path={path} />
+      <main className="shell" key={path}>
+        {page}
+      </main>
       {tabs ? <TabBar path={path} /> : null}
-      <UpdateToast />
-    </>
+      <Toaster />
+      <DialogHost />
+    </div>
   )
 }

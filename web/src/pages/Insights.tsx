@@ -35,6 +35,7 @@ export function Insights() {
   const hasHours = an.hours.some((h) => h > 0)
   const trend = an.overall.hasPrev ? Math.round(an.overall.trend * 100) : null
   const names = new Map(model.habits.map((h) => [h.id, h]))
+  const archived = new Set(model.habits.filter((h) => h.archivedOn).map((h) => h.id))
 
   return (
     <>
@@ -47,7 +48,10 @@ export function Insights() {
         </div>
         <div className="figure">
           <dt>Versus the 30 before</dt>
-          <dd>{trend === null ? '—' : `${trend > 0 ? '+' : ''}${trend}`}{trend === null ? null : <small>pts</small>}</dd>
+          <dd>
+            {trend === null ? '—' : `${trend > 0 ? '+' : ''}${trend}`}
+            {trend === null ? null : <small>pts</small>}
+          </dd>
         </div>
         <div className="figure">
           <dt>Perfect days</dt>
@@ -119,7 +123,7 @@ export function Insights() {
         </div>
         <ul className="list">
           {an.habits
-            .filter((r) => !r.archived)
+            .filter((r) => !archived.has(r.id))
             .sort((a, b) => b.strength - a.strength)
             .map((r) => (
               <li key={r.id}>

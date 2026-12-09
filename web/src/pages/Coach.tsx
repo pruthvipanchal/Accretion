@@ -1,4 +1,4 @@
-import { RefreshCw, Sparkles } from 'lucide-react'
+import { ArrowRight, Check, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Markdown } from '../components/Markdown'
 import { TopBar } from '../components/Shell'
@@ -6,10 +6,11 @@ import { setKV } from '../db/db'
 import { newHabit, saveHabit } from '../db/repo'
 import { rules } from '../engine/coach'
 import { shortLabel, parseDay } from '../engine/date'
-import { useKV, useModel, useUser } from '../hooks/useData'
+import { useKV, useModel, useServer, useUser } from '../hooks/useData'
 import { describeSchedule } from '../lib/format'
 import { Link, navigate } from '../lib/router'
 import { type Review, type Suggestion, fetchReview, suggestHabits } from '../lib/server'
+import { toast } from '../lib/toast'
 import { ApiError } from '../sync/api'
 import { sync } from '../sync/engine'
 
@@ -26,6 +27,7 @@ function explain(e: unknown): string {
 export function Coach() {
   const model = useModel()
   const user = useUser()
+  const server = useServer()
   const review = useKV<Review | null>('review', null)
   const [reviewBusy, setReviewBusy] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
@@ -36,7 +38,8 @@ export function Coach() {
   const [suggestError, setSuggestError] = useState<string | null>(null)
   if (!model) return null
 
-  const insights = rules(model.analytics, model.profile)
+  const archived = new Set(model.habits.filter((h) => h.archivedOn).map((h) => h.id))
+  const insights = rules({ ...model.analytics, habits: model.analytics.habits.filter((h) => !archived.has(h.id)) }, model.profile)
 
   const writeReview = async (refresh: boolean) => {
     setReviewBusy(true)
@@ -76,20 +79,23 @@ export function Coach() {
     for (const k of Object.keys(habit) as (keyof typeof habit)[]) if (habit[k] === undefined) delete habit[k]
     await saveHabit(habit)
     setAdded((prev) => new Set(prev).add(s.name))
+    toast(`Added ${s.emoji ? `${s.emoji} ` : ''}${s.name}`)
   }
+
+  const aiSetup = <p className="muted">The AI coach needs an Accretion server, and this copy runs entirely on your device. Everything above still works offline, from your own data.</p>
 
   return (
     <>
       <TopBar title="Coach" />
 
-      <section className="section" style={{ marginTop: 16 }}>
+      <section className="section section--first">
         <div className="section__head">
           <h2>Right now</h2>
           <p>From your own data, on this device</p>
         </div>
-        <ul className="list" style={{ borderTop: '1px solid var(--hairline)' }}>
+        <ul className="insights">
           {insights.map((i) => (
-            <li key={i.id} className="insight" style={{ padding: '16px 0' }}>
+            <li key={i.id} className="insight" data-kind={i.kind}>
               <span className="insight__icon" aria-hidden>
                 {i.icon}
               </span>
@@ -97,11 +103,13 @@ export function Coach() {
                 <h3>{i.title}</h3>
                 <p>{i.body}</p>
                 {i.habitId ? (
-                  <p style={{ marginTop: 6 }}>
-                    <Link to={`/habits/${i.habitId}`} className="small">
-                      Open habit
-                    </Link>
-                  </p>
+                  <Link to={`/habits/${i.habitId}`} className="insight__link">
+                    Open habit <ArrowRight size={14} aria-hidden />
+                  </Link>
+                ) : i.kind === 'getting_started' ? (
+                  <Link to="/habits/new" className="insight__link">
+                    Create a habit <ArrowRight size={14} aria-hidden />
+                  </Link>
                 ) : null}
               </div>
             </li>
@@ -112,12 +120,17 @@ export function Coach() {
       <section className="section">
         <div className="section__head">
           <h2>Weekly review</h2>
-          {review ? <p>Week of {shortLabel(parseDay(review.weekStart))}</p> : null}
+          {review && user ? <p>Week of {shortLabel(parseDay(review.weekStart))}</p> : <p>AI coach</p>}
         </div>
-        {!user ? (
-          <p className="muted">
-            <Link to="/account">Sign in</Link> to get a written review of your week from the AI coach. Your habits sync first, so the coach sees what you see.
-          </p>
+        {server === 'absent' && !user ? (
+          aiSetup
+        ) : !user ? (
+          <div className="card card--cta">
+            <p>A short, specific read on your week from the AI coach: what’s working, and three concrete moves for next week.</p>
+            <Link className="btn btn--small" to="/account">
+              Sign in to use it
+            </Link>
+          </div>
         ) : (
           <>
             {review ? (
@@ -125,12 +138,12 @@ export function Coach() {
                 <Markdown source={review.content} />
               </div>
             ) : (
-              <p className="muted">A short, specific read on your week: what's working, and three concrete moves for next week.</p>
+              <p className="muted">A short, specific read on your week: what’s working, and three concrete moves for next week.</p>
             )}
             <div className="row-actions">
               <button className="btn btn--primary" onClick={() => writeReview(!!review)} disabled={reviewBusy}>
-                {reviewBusy ? <RefreshCw size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}
-                {reviewBusy ? 'Writing your review' : review ? 'Write a fresh review' : 'Write my weekly review'}
+                {reviewBusy ? <RefreshCw size={16} aria-hidden className="spin" /> : <Sparkles size={16} aria-hidden />}
+                {reviewBusy ? 'Writing your review…' : review ? 'Write a fresh review' : 'Write my weekly review'}
               </button>
             </div>
             {reviewError ? (
@@ -145,21 +158,35 @@ export function Coach() {
       <section className="section">
         <div className="section__head">
           <h2>Design habits for a goal</h2>
+          <p>AI coach</p>
         </div>
-        {!user ? (
-          <p className="muted">
-            <Link to="/account">Sign in</Link> to turn a goal like “sleep better” into a few small habits you can add in one tap.
-          </p>
+        {server === 'absent' && !user ? (
+          aiSetup
+        ) : !user ? (
+          <div className="card card--cta">
+            <p>Turn a goal like “sleep better” into a few small habits you can add in one tap.</p>
+            <Link className="btn btn--small" to="/account">
+              Sign in to use it
+            </Link>
+          </div>
         ) : (
           <>
-            <form onSubmit={ask} style={{ display: 'grid', gap: 10 }}>
-              <label className="field" style={{ marginTop: 0 }}>
+            <form onSubmit={ask} className="goal-form">
+              <label className="field field--flush">
                 <span>What do you want to change?</span>
-                <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Sleep better and wake up with energy" maxLength={200} />
+                <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Sleep better and wake up with energy" maxLength={200} enterKeyHint="go" />
               </label>
+              <div className="goal-form__examples" aria-label="Examples">
+                {['Sleep better', 'Get fitter', 'Read more', 'Feel less stressed'].map((g) => (
+                  <button key={g} type="button" className="chip chip--small" onClick={() => setGoal(g)}>
+                    {g}
+                  </button>
+                ))}
+              </div>
               <div>
                 <button className="btn btn--primary" type="submit" disabled={suggestBusy || goal.trim().length < 3}>
-                  {suggestBusy ? 'Thinking' : 'Suggest habits'}
+                  {suggestBusy ? <RefreshCw size={16} aria-hidden className="spin" /> : <Sparkles size={16} aria-hidden />}
+                  {suggestBusy ? 'Thinking…' : 'Suggest habits'}
                 </button>
               </div>
             </form>
@@ -169,7 +196,7 @@ export function Coach() {
               </p>
             ) : null}
             {suggestions.length ? (
-              <ul className="list" style={{ marginTop: 16 }}>
+              <ul className="list suggestions">
                 {suggestions.map((s) => (
                   <li key={s.name} className="suggestion">
                     <div>
@@ -182,12 +209,12 @@ export function Coach() {
                       </p>
                     </div>
                     {added.has(s.name) ? (
-                      <button className="btn btn--ghost" onClick={() => navigate('/')}>
-                        Added
+                      <button className="btn btn--ghost btn--small" onClick={() => navigate('/')}>
+                        <Check size={16} aria-hidden /> Added
                       </button>
                     ) : (
-                      <button className="btn" onClick={() => add(s)}>
-                        Add
+                      <button className="btn btn--small" onClick={() => add(s)}>
+                        <Plus size={16} aria-hidden /> Add
                       </button>
                     )}
                   </li>
