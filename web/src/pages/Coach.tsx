@@ -82,7 +82,8 @@ export function Coach() {
     toast(`Added ${s.emoji ? `${s.emoji} ` : ''}${s.name}`)
   }
 
-  const aiSetup = <p className="muted">The AI coach needs an Accretion server, and this copy runs entirely on your device. Everything above still works offline, from your own data.</p>
+  // On a static host there is no server to sign in to: one note replaces both AI sections.
+  const localOnly = server === 'absent' && !user
 
   return (
     <>
@@ -117,113 +118,123 @@ export function Coach() {
         </ul>
       </section>
 
-      <section className="section">
-        <div className="section__head">
-          <h2>Weekly review</h2>
-          {review && user ? <p>Week of {shortLabel(parseDay(review.weekStart))}</p> : <p>AI coach</p>}
-        </div>
-        {server === 'absent' && !user ? (
-          aiSetup
-        ) : !user ? (
-          <div className="card card--cta">
-            <p>A short, specific read on your week from the AI coach: what’s working, and three concrete moves for next week.</p>
-            <Link className="btn btn--small" to="/account">
-              Sign in to use it
-            </Link>
+      {localOnly ? (
+        <section className="section">
+          <div className="section__head">
+            <h2>AI coach</h2>
           </div>
-        ) : (
-          <>
-            {review ? (
-              <div className="review">
-                <Markdown source={review.content} />
+          <p className="muted">
+            Weekly reviews and habit ideas for a goal come from the AI coach, which needs an Accretion server. This copy of Accretion runs entirely on your device, and the tips above still work
+            offline.
+          </p>
+        </section>
+      ) : (
+        <>
+          <section className="section">
+            <div className="section__head">
+              <h2>Weekly review</h2>
+              {review && user ? <p>Week of {shortLabel(parseDay(review.weekStart))}</p> : <p>AI coach</p>}
+            </div>
+            {!user ? (
+              <div className="card card--cta">
+                <p>A short, specific read on your week from the AI coach: what’s working, and three concrete moves for next week.</p>
+                <Link className="btn btn--small" to="/account">
+                  Sign in to use it
+                </Link>
               </div>
             ) : (
-              <p className="muted">A short, specific read on your week: what’s working, and three concrete moves for next week.</p>
-            )}
-            <div className="row-actions">
-              <button className="btn btn--primary" onClick={() => writeReview(!!review)} disabled={reviewBusy}>
-                {reviewBusy ? <RefreshCw size={16} aria-hidden className="spin" /> : <Sparkles size={16} aria-hidden />}
-                {reviewBusy ? 'Writing your review…' : review ? 'Write a fresh review' : 'Write my weekly review'}
-              </button>
-            </div>
-            {reviewError ? (
-              <p className="error" role="alert">
-                {reviewError}
-              </p>
-            ) : null}
-          </>
-        )}
-      </section>
-
-      <section className="section">
-        <div className="section__head">
-          <h2>Design habits for a goal</h2>
-          <p>AI coach</p>
-        </div>
-        {server === 'absent' && !user ? (
-          aiSetup
-        ) : !user ? (
-          <div className="card card--cta">
-            <p>Turn a goal like “sleep better” into a few small habits you can add in one tap.</p>
-            <Link className="btn btn--small" to="/account">
-              Sign in to use it
-            </Link>
-          </div>
-        ) : (
-          <>
-            <form onSubmit={ask} className="goal-form">
-              <label className="field field--flush">
-                <span>What do you want to change?</span>
-                <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Sleep better and wake up with energy" maxLength={200} enterKeyHint="go" />
-              </label>
-              <div className="goal-form__examples" aria-label="Examples">
-                {['Sleep better', 'Get fitter', 'Read more', 'Feel less stressed'].map((g) => (
-                  <button key={g} type="button" className="chip chip--small" onClick={() => setGoal(g)}>
-                    {g}
+              <>
+                {review ? (
+                  <div className="review">
+                    <Markdown source={review.content} />
+                  </div>
+                ) : (
+                  <p className="muted">A short, specific read on your week: what’s working, and three concrete moves for next week.</p>
+                )}
+                <div className="row-actions">
+                  <button className="btn btn--primary" onClick={() => writeReview(!!review)} disabled={reviewBusy}>
+                    {reviewBusy ? <RefreshCw size={16} aria-hidden className="spin" /> : <Sparkles size={16} aria-hidden />}
+                    {reviewBusy ? 'Writing your review…' : review ? 'Write a fresh review' : 'Write my weekly review'}
                   </button>
-                ))}
+                </div>
+                {reviewError ? (
+                  <p className="error" role="alert">
+                    {reviewError}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </section>
+
+          <section className="section">
+            <div className="section__head">
+              <h2>Design habits for a goal</h2>
+              <p>AI coach</p>
+            </div>
+            {!user ? (
+              <div className="card card--cta">
+                <p>Turn a goal like “sleep better” into a few small habits you can add in one tap.</p>
+                <Link className="btn btn--small" to="/account">
+                  Sign in to use it
+                </Link>
               </div>
-              <div>
-                <button className="btn btn--primary" type="submit" disabled={suggestBusy || goal.trim().length < 3}>
-                  {suggestBusy ? <RefreshCw size={16} aria-hidden className="spin" /> : <Sparkles size={16} aria-hidden />}
-                  {suggestBusy ? 'Thinking…' : 'Suggest habits'}
-                </button>
-              </div>
-            </form>
-            {suggestError ? (
-              <p className="error" role="alert">
-                {suggestError}
-              </p>
-            ) : null}
-            {suggestions.length ? (
-              <ul className="list suggestions">
-                {suggestions.map((s) => (
-                  <li key={s.name} className="suggestion">
-                    <div>
-                      <strong>
-                        {s.emoji} {s.name}
-                      </strong>
-                      <p className="muted small">
-                        {describeSchedule(s.schedule)}
-                        {s.measure !== 'check' ? `, ${s.target} ${s.unit || 'min'}` : ''}. {s.reason}
-                      </p>
-                    </div>
-                    {added.has(s.name) ? (
-                      <button className="btn btn--ghost btn--small" onClick={() => navigate('/')}>
-                        <Check size={16} aria-hidden /> Added
+            ) : (
+              <>
+                <form onSubmit={ask} className="goal-form">
+                  <label className="field field--flush">
+                    <span>What do you want to change?</span>
+                    <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Sleep better and wake up with energy" maxLength={200} enterKeyHint="go" />
+                  </label>
+                  <div className="goal-form__examples" aria-label="Examples">
+                    {['Sleep better', 'Get fitter', 'Read more', 'Feel less stressed'].map((g) => (
+                      <button key={g} type="button" className="chip chip--small" onClick={() => setGoal(g)}>
+                        {g}
                       </button>
-                    ) : (
-                      <button className="btn btn--small" onClick={() => add(s)}>
-                        <Plus size={16} aria-hidden /> Add
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </>
-        )}
-      </section>
+                    ))}
+                  </div>
+                  <div>
+                    <button className="btn btn--primary" type="submit" disabled={suggestBusy || goal.trim().length < 3}>
+                      {suggestBusy ? <RefreshCw size={16} aria-hidden className="spin" /> : <Sparkles size={16} aria-hidden />}
+                      {suggestBusy ? 'Thinking…' : 'Suggest habits'}
+                    </button>
+                  </div>
+                </form>
+                {suggestError ? (
+                  <p className="error" role="alert">
+                    {suggestError}
+                  </p>
+                ) : null}
+                {suggestions.length ? (
+                  <ul className="list suggestions">
+                    {suggestions.map((s) => (
+                      <li key={s.name} className="suggestion">
+                        <div>
+                          <strong>
+                            {s.emoji} {s.name}
+                          </strong>
+                          <p className="muted small">
+                            {describeSchedule(s.schedule)}
+                            {s.measure !== 'check' ? `, ${s.target} ${s.unit || 'min'}` : ''}. {s.reason}
+                          </p>
+                        </div>
+                        {added.has(s.name) ? (
+                          <button className="btn btn--ghost btn--small" onClick={() => navigate('/')}>
+                            <Check size={16} aria-hidden /> Added
+                          </button>
+                        ) : (
+                          <button className="btn btn--small" onClick={() => add(s)}>
+                            <Plus size={16} aria-hidden /> Add
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            )}
+          </section>
+        </>
+      )}
     </>
   )
 }

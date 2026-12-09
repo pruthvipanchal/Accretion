@@ -10,6 +10,12 @@ Accretion is an offline-first habit tracker. A Go backend with a zero-dependency
   <img src="docs/screenshots/insights.png" width="200" alt="Insights: consistency heatmap and weekday profile" />
   <img src="docs/screenshots/coach.png" width="200" alt="Coach: insights computed from your data" />
 </p>
+<p align="center">
+  <img src="docs/screenshots/desktop.png" width="600" alt="Today on a desktop, in the light theme" />
+  <img src="docs/screenshots/today-light.png" width="200" alt="Today on a phone, in the light theme" />
+</p>
+
+**[Deploy it for free →](DEPLOY.md)** One free Render service and a free Neon database, set up from a phone in about ten minutes. Or host just the app on Netlify in three.
 
 Every habit is an orbit around a forming star. Complete one and its orbit ignites, hotter the longer your streak. Build habits burn amber; quit habits stay icy blue, like the frost line of a real protoplanetary disk. Your level grows the star from Stardust to Supercluster.
 
@@ -20,7 +26,8 @@ Every habit is an orbit around a forming star. Complete one and its orbit ignite
 - Yes/no, count and duration habits, with partial credit
 - Schedules: every day, specific weekdays, every N days, N times a week, N times a month
 - Rest days that pause a streak instead of breaking it, and backfilling the last week
-- Habit stacking ("after I meditate, I journal"), notes, archive and restore, JSON export
+- Habit stacking ("after I meditate, I journal"), notes, archive and restore
+- Quick start from habit ideas, and sample data to explore before you commit
 
 **Progress**
 - Streaks in days, weeks or months; a frequency-aware **habit strength** score
@@ -35,6 +42,9 @@ Every habit is an orbit around a forming star. Complete one and its orbit ignite
 **Platform**
 - Offline-first: IndexedDB, an outbox, hybrid logical clocks and last-writer-wins sync with tombstones
 - Works without an account; sign in to back up and sync across devices
+- Backups to a file and back, so data can move between devices even without a server
+- Light, dark or automatic theme; phone, tablet and desktop layouts; installable as an app
+- Undo for deletes and archives, confirmation before anything destructive
 - Web Push reminders in each user's timezone
 - Short-lived access tokens with rotating refresh tokens and token-theft detection
 
@@ -73,6 +83,13 @@ make api    # Go API on :8080, data in backend/data/accretion.json
 make web    # PWA on http://localhost:5173 (proxies /api to :8080)
 ```
 
+**One container** (the app and API together, as deployed on Render):
+
+```bash
+docker build -t accretion .
+docker run -p 8080:8080 accretion   # http://localhost:8080, data in memory
+```
+
 **Full stack** (Postgres, Redis, API, worker, nginx):
 
 ```bash
@@ -80,7 +97,7 @@ make keys   # once: writes .env with a JWT secret and VAPID keys
 make up     # http://localhost:8000
 ```
 
-Add `ACCRETION_ANTHROPIC_API_KEY` to `.env` to switch on the AI coach.
+Add `ACCRETION_ANTHROPIC_API_KEY` to `.env` to switch on the AI coach. To put it online for free, follow [DEPLOY.md](DEPLOY.md).
 
 **Tests:**
 
@@ -111,6 +128,7 @@ backend/
   internal/reminders   reminder dispatcher
   internal/coord       rate limits and locks (Redis or in-process)
   internal/httpapi     HTTP handlers and middleware
+  internal/webapp      serves the built PWA next to the API (all-in-one image)
 web/
   src/engine           TypeScript port of the engine (+ parity tests)
   src/db               IndexedDB, outbox, HLC clock
@@ -145,7 +163,9 @@ All settings are `ACCRETION_*` environment variables; see [`.env.example`](.env.
 | `ACCRETION_DATA_FILE` | empty (memory only) | Snapshot file for the embedded store |
 | `ACCRETION_REDIS_ADDR` | empty (in-process) | Redis for rate limits and locks across replicas |
 | `ACCRETION_JWT_SECRET` | random in development | Token signing secret, required in production |
-| `ACCRETION_VAPID_PUBLIC_KEY`, `_PRIVATE_KEY` | empty (reminders off) | Web Push identity |
+| `ACCRETION_VAPID_PUBLIC_KEY`, `_PRIVATE_KEY` | derived from the JWT secret | Web Push identity (reminders) |
+| `ACCRETION_WEB_DIR` | empty (API only) | Built PWA to serve at `/`, with the API under `/api` |
+| `PORT` | `8080` | Listening port, as set by hosting platforms (`ACCRETION_ADDR` overrides it) |
 | `ACCRETION_ANTHROPIC_API_KEY` | empty (AI off) | Enables the AI coach |
 | `ACCRETION_AI_MODEL` | `claude-sonnet-5-5` | Model for reviews and suggestions |
 
@@ -158,7 +178,7 @@ All settings are `ACCRETION_*` environment variables; see [`.env.example`](.env.
 - Worker-generated weekly reviews and an email digest
 - Health integrations (steps, sleep) as automatic check-ins
 - Kubernetes manifests and OpenTelemetry tracing
-- Light theme, localisation, home-screen widgets
+- Localisation and home-screen widgets
 
 ---
 
