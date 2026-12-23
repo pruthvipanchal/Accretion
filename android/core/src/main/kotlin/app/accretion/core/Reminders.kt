@@ -2,8 +2,8 @@
 // with the phone at home. The words are those of backend/internal/reminders.
 package app.accretion.core
 
-/** The one button on a reminder: "Done", or "Add 1 glass". */
-data class Reply(val label: String, val act: Act)
+/** The one button on a reminder: "Done", or "Add 1 glass". Where there is little room, "+1 glass". */
+data class Reply(val label: String, val act: Act, val brief: String = label)
 
 data class Reminder(val habit: String, val at: Stamp, val title: String, val text: String, val reply: Reply?)
 
@@ -27,7 +27,8 @@ private fun replyFor(f: Face, date: String?): Reply? {
     if (habit.kind == Kind.QUIT) return null
     if (habit.measure != Measure.COUNT || f.goal != null) return Reply("Done", Act(Do.REACH, habit.id, date = date))
     val by = stepOf(f)
-    return Reply("Add ${amount(by)} ${habit.unit(by)}".trim(), Act(Do.ADD, habit.id, by, date))
+    val what = "${amount(by)} ${habit.unit(by)}".trim()
+    return Reply("Add $what", Act(Do.ADD, habit.id, by, date), brief = "+$what")
 }
 
 /** What a tile's button logs on the spot. Null for what needs the app, like a timer. */

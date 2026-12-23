@@ -251,7 +251,9 @@ fun step(w: Wrist, input: Input, scene: Scene): Step {
         Input.Tap -> if (w.options != null) choose(w, w.focus, scene) else tap(w, scene)
         Input.Hold -> {
             val f = scene.face(w.at)
-            val options = if (f != null && !w.busy && w.timer?.habit != w.at) optionsOf(f) else emptyList()
+            // In the middle of something there is nothing to choose from, so it was a slow tap.
+            if (f == null || w.busy || w.timer?.habit == w.at) return step(w, Input.Tap, scene)
+            val options = optionsOf(f)
             if (options.isEmpty()) Step(w, feel = Feel.NO) else Step(w.still().copy(options = options), feel = Feel.TICK)
         }
         Input.Back -> Step(if (w.busy) w.still() else w.still().copy(at = COUNT))

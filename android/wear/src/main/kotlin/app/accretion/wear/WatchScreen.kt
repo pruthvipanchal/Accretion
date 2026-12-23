@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -40,11 +41,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -92,6 +98,7 @@ import app.accretion.core.lineOf
 import app.accretion.core.pointAt
 import app.accretion.core.screenOf
 import app.accretion.core.step
+import kotlin.math.roundToInt
 
 private val Sofia = FontFamily(Font(R.font.sofia_sans_semibold, FontWeight.SemiBold), Font(R.font.sofia_sans_extrabold, FontWeight.ExtraBold))
 private val Quiet = Color(0xFFA3A6AC)
@@ -145,7 +152,7 @@ private fun Dial(view: View.On, onInput: (Input) -> Unit, time: (Int) -> String)
     val pieces = piecesOf(scene.faces, wrist.at, screen.progress, icons = screen.options == null, undo = screen.undo)
     val free = screen.progress == null && screen.options == null
 
-    Box(Modifier.fillMaxSize().touch(if (free) pieces else emptyList(), wrist.at, active = screen.options == null, onInput)) {
+    Box(Modifier.fillMaxSize().touch(if (free && !wrist.busy) pieces else emptyList(), wrist.at, active = screen.options == null, onInput)) {
         Ring(pieces)
         if (free) scene.faces.forEachIndexed { i, face -> Spoken(face, pieces[i].mid, face == chosen, onInput) }
         key(wrist.at) { Middle(screen, chosen, color ?: Quiet, if (wrist.at == COUNT) time(scene.moment.minute) else null, wrist.at == MOOD, onInput) }
@@ -290,6 +297,16 @@ private fun Pill(text: String, width: Int, height: Int, size: Int, color: Color,
     Alignment.Center,
 ) { Words(text, size, color = ink) }
 
+/** Drawn once and kept as a picture: a graphics chip may leave the edges of small paths jagged. */
+@Composable
+private fun Drawing(side: Int, modifier: Modifier = Modifier, draw: DrawScope.() -> Unit) = Spacer(
+    modifier.size(side.u).drawWithCache {
+        val picture = ImageBitmap(size.width.roundToInt(), size.height.roundToInt())
+        CanvasDrawScope().draw(this, layoutDirection, Canvas(picture), size, draw)
+        onDrawBehind { drawImage(picture) }
+    },
+)
+
 /** The same five faces as in the web app. One that isn't rated yet is an outline. */
 @Composable
 private fun MoodFace(mood: Int) {
@@ -297,7 +314,7 @@ private fun MoodFace(mood: Int) {
     val mouth = remember(mood) { drawings.path("mood-${if (mood == 0) 4 else mood}").asComposePath() }
     val rated = mood > 0
     val ink = if (rated) Color(0xFF2B0A1D) else Color.White
-    Canvas(Modifier.size(50.u)) {
+    Drawing(50) {
         scale(size.minDimension / 32, Offset.Zero) {
             if (rated) drawCircle(MoodPink, 14.95f, Offset(16f, 16f)) else drawCircle(Color(0xFF5E6066), 14.2f, Offset(16f, 16f), style = Stroke(1.5f))
             drawCircle(ink, 1.75f, Offset(11.4f, 13.2f))
@@ -312,7 +329,7 @@ private fun MoodFace(mood: Int) {
 private fun Check() {
     val pop = remember { Animatable(0.6f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, tween(420, easing = Settle)) }
-    Canvas(Modifier.size(56.u).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
+    Drawing(56, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
         val path = androidx.compose.ui.graphics.Path().apply { moveTo(20f, 6f); lineTo(9f, 17f); lineTo(4f, 12f) }
         scale(size.minDimension / 24, Offset.Zero) { drawPath(path, Color.White, style = Stroke(3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }

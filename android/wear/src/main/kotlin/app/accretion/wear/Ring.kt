@@ -117,13 +117,20 @@ class RingPainter(private val drawings: Drawings) {
 
     /** Draws the ring in the middle of a square that is [size] pixels wide. */
     fun draw(canvas: Canvas, size: Float, pieces: List<Piece>) {
+        val unit = size / BOX
         canvas.save()
         canvas.translate(size / 2, size / 2)
-        canvas.scale(size / BOX, size / BOX)
+        canvas.scale(unit, unit)
         if (pieces.isEmpty()) line(canvas, 0f, 1f, STROKE, 0xFF1C1C20.toInt())
         for (p in pieces) piece(canvas, p)
-        for (p in pieces) icon(canvas, p)
+        for (p in pieces) disc(canvas, p)
         canvas.restore()
+        for (p in pieces) {
+            if (p.icon == 0f) continue
+            val (x, y) = pointAt(p.mid.toDouble(), ICONS.toDouble())
+            val color = faded(ColorUtils.blendARGB(p.habit.color.toColorInt(), INK, p.disc), p.icon)
+            drawings.icon(canvas, p.habit, size / 2 + x.toFloat() * unit, size / 2 + y.toFloat() * unit, p.iconSize * unit, color)
+        }
     }
 
     private fun line(canvas: Canvas, from: Float, to: Float, width: Float, color: Int) {
@@ -153,16 +160,12 @@ class RingPainter(private val drawings: Drawings) {
         }
     }
 
-    private fun icon(canvas: Canvas, p: Piece) {
-        if (p.icon == 0f) return
-        val color = p.habit.color.toColorInt()
-        val (x, y) = pointAt(p.mid.toDouble(), ICONS.toDouble()).let { (x, y) -> x.toFloat() to y.toFloat() }
-        if (p.disc > 0) {
-            paint.style = Paint.Style.FILL
-            paint.color = faded(color, p.disc * p.icon)
-            canvas.drawCircle(x, y, 12.5f, paint)
-        }
-        drawings.icon(canvas, p.habit, x, y, p.iconSize, faded(ColorUtils.blendARGB(color, INK, p.disc), p.icon))
+    private fun disc(canvas: Canvas, p: Piece) {
+        if (p.disc * p.icon == 0f) return
+        val (x, y) = pointAt(p.mid.toDouble(), ICONS.toDouble())
+        paint.style = Paint.Style.FILL
+        paint.color = faded(p.habit.color.toColorInt(), p.disc * p.icon)
+        canvas.drawCircle(x.toFloat(), y.toFloat(), 12.5f, paint)
     }
 
     /** The ring as a picture, for places that can't draw it themselves. */

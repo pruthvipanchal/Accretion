@@ -21,6 +21,8 @@ import androidx.wear.protolayout.LayoutElementBuilders.FontStyle
 import androidx.wear.protolayout.LayoutElementBuilders.Image
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.LayoutElementBuilders.Spacer
+import androidx.wear.protolayout.LayoutElementBuilders.SpanText
+import androidx.wear.protolayout.LayoutElementBuilders.Spannable
 import androidx.wear.protolayout.LayoutElementBuilders.TEXT_OVERFLOW_ELLIPSIZE
 import androidx.wear.protolayout.LayoutElementBuilders.Text
 import androidx.wear.protolayout.ModifiersBuilders.Background
@@ -76,7 +78,8 @@ class HabitTile : TileService() {
     /** The ring as a picture, for a screen that is [width] pixels wide. */
     internal fun resources(version: String, width: Int): Resources {
         val glance = glanceAt(hub.known.value, hub.now())
-        val pieces = glance?.let { piecesOf(it.faces, it.next?.habit?.id) }.orEmpty()
+        // Only the next habit's icon: the others can't be chosen here, and the button needs the room.
+        val pieces = glance?.let { piecesOf(it.faces, it.next?.habit?.id) }.orEmpty().map { it.copy(icon = it.disc) }
         val pixels = width.coerceIn(192, 640)
         val png = ByteArrayOutputStream().also { RingPainter(drawings).picture(pixels, pieces).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         val image = InlineImageResource.Builder().setData(png).setWidthPx(pixels).setHeightPx(pixels).build()
@@ -114,7 +117,7 @@ class HabitTile : TileService() {
                 val reply = quickReply(next)
                 val color = next.habit.color.toColorInt()
                 val click = if (reply != null) log(known, next.habit.id) else open(next.habit.id)
-                column(words(next.habit.name, 15f, lines = 2), big(s), button(reply?.label ?: "Timer", color, INK, click))
+                column(words(next.habit.name, 15f, lines = 2), big(s), button(reply?.brief ?: "Timer", color, INK, click, reply?.label))
             }
         }
         return Box.Builder().setWidth(expand()).setHeight(expand())
@@ -131,19 +134,27 @@ class HabitTile : TileService() {
         }
     }.build()
 
-    private fun big(s: Screen): LayoutElement? = s.big?.let { words(it + s.small.orEmpty(), if (it.length + s.small.orEmpty().length > 6) 26f else 34f, bold = true) }
+    private fun big(s: Screen): LayoutElement? = s.big?.let {
+        val small = s.small.orEmpty()
+        val size = if (it.length + small.length > 6) 28f else 36f
+        Spannable.Builder().setMaxLines(1).setOverflow(TEXT_OVERFLOW_ELLIPSIZE)
+            .addSpan(SpanText.Builder().setText(it).setFontStyle(font(size, WHITE, bold = true)).build())
+            .addSpan(SpanText.Builder().setText(small).setFontStyle(font(size * 0.62f, QUIET, bold = false)).build())
+            .build()
+    }
 
-    private fun words(text: String, size: Float, color: Int = WHITE, bold: Boolean = false, lines: Int = 1): LayoutElement = Text.Builder()
-        .setText(text).setMaxLines(lines).setOverflow(TEXT_OVERFLOW_ELLIPSIZE)
-        .setFontStyle(FontStyle.Builder().setSize(sp(size)).setColor(argb(color)).setWeight(if (bold) FONT_WEIGHT_BOLD else FONT_WEIGHT_MEDIUM).build())
-        .build()
+    private fun font(size: Float, color: Int, bold: Boolean) =
+        FontStyle.Builder().setSize(sp(size)).setColor(argb(color)).setWeight(if (bold) FONT_WEIGHT_BOLD else FONT_WEIGHT_MEDIUM).build()
 
-    private fun button(text: String, color: Int, ink: Int, click: Clickable): LayoutElement = Box.Builder().setWidth(wrap()).setHeight(dp(38f))
+    private fun words(text: String, size: Float, color: Int = WHITE, bold: Boolean = false, lines: Int = 1): LayoutElement =
+        Text.Builder().setText(text).setMaxLines(lines).setOverflow(TEXT_OVERFLOW_ELLIPSIZE).setFontStyle(font(size, color, bold)).build()
+
+    private fun button(text: String, color: Int, ink: Int, click: Clickable, spoken: String? = null): LayoutElement = Box.Builder().setWidth(wrap()).setHeight(dp(36f))
         .setModifiers(
             Modifiers.Builder().setClickable(click)
-                .setBackground(Background.Builder().setColor(argb(color)).setCorner(Corner.Builder().setRadius(dp(19f)).build()).build())
-                .setPadding(Padding.Builder().setStart(dp(18f)).setEnd(dp(18f)).build())
-                .setSemantics(Semantics.Builder().setContentDescription(StringProp.Builder(text).build()).build())
+                .setBackground(Background.Builder().setColor(argb(color)).setCorner(Corner.Builder().setRadius(dp(18f)).build()).build())
+                .setPadding(Padding.Builder().setStart(dp(16f)).setEnd(dp(16f)).build())
+                .setSemantics(Semantics.Builder().setContentDescription(StringProp.Builder(spoken ?: text).build()).build())
                 .build(),
         )
         .addContent(words(text, 15f, ink, bold = true))

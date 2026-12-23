@@ -8,6 +8,8 @@ import androidx.wear.protolayout.ActionBuilders.LoadAction
 import androidx.wear.protolayout.LayoutElementBuilders.Box
 import androidx.wear.protolayout.LayoutElementBuilders.Column
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
+import androidx.wear.protolayout.LayoutElementBuilders.SpanText
+import androidx.wear.protolayout.LayoutElementBuilders.Spannable
 import androidx.wear.protolayout.LayoutElementBuilders.Text
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
 import androidx.wear.watchface.complications.data.ComplicationType
@@ -50,23 +52,30 @@ class GlancesTest {
         else -> emptyList()
     }
 
-    private fun texts(e: LayoutElement) = parts(e).filterIsInstance<Text>().map { it.text!!.value }
+    private fun texts(e: LayoutElement) = parts(e).mapNotNull { part ->
+        when (part) {
+            is Text -> part.text!!.value
+            is Spannable -> part.spans.joinToString("") { (it as SpanText).text!!.value }
+            else -> null
+        }
+    }
     private fun button(e: LayoutElement): Clickable = parts(e).filterIsInstance<Box>().last().modifiers!!.clickable!!
 
     @Test
     fun `the tile shows the next habit, and its button logs it once`() {
         app.hearPlan()
         val (version, layout) = ask()
-        assertEquals(listOf("Drink water", "5/8", "Add 1 glass"), texts(layout))
+        assertEquals(listOf("Drink water", "5/8", "+1 glass"), texts(layout))
         val button = button(layout)
         assertTrue(button.onClick is LoadAction)
+        assertEquals("said in full", "Add 1 glass", parts(layout).filterIsInstance<Box>().last().modifiers!!.semantics!!.contentDescription!!.value)
 
         val (next, after) = ask(button.id)
-        assertEquals(listOf("Drink water", "6/8", "Add 1 glass"), texts(after))
+        assertEquals(listOf("Drink water", "6/8", "+1 glass"), texts(after))
         assertTrue("a new picture", next != version)
-        assertEquals("asked again after the same tap", listOf("Drink water", "6/8", "Add 1 glass"), texts(ask(button.id).second))
+        assertEquals("asked again after the same tap", listOf("Drink water", "6/8", "+1 glass"), texts(ask(button.id).second))
         assertEquals(1, app.hub.known.value.memory.items.size)
-        assertEquals(listOf("Drink water", "7/8", "Add 1 glass"), texts(ask(button(after).id).second))
+        assertEquals(listOf("Drink water", "7/8", "+1 glass"), texts(ask(button(after).id).second))
     }
 
     @Test

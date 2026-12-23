@@ -16,7 +16,7 @@ The ring is your day: one piece per habit, in the order of the phone. The middle
 | Turn the bezel | Moves from habit to habit, past the day's count and its mood |
 | Tap | Logs the habit: a step of a count, a check, or a timer for minutes. What would be easy to do by mistake asks first |
 | Tap the ring | Goes to that habit |
-| Hold | Sets an exact amount with the bezel, or makes it a rest day |
+| Hold | Sets an exact amount with the bezel, or makes it a rest day. Where there is nothing to choose, a slow tap is still a tap |
 | Swipe right, or the back button | Leaves a question, then the app |
 
 There is also a tile that logs the next habit without opening the app, data for watch faces (as a ring, a number, a line or a picture), and a notification for each reminder with a button that does the obvious thing.

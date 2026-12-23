@@ -396,6 +396,14 @@ describe('the watch app', () => {
     expect(w.memory.items).toMatchObject([{ do: 'mood', amount: 5 }])
   })
 
+  it('takes a slow tap for a tap, where there is nothing to choose from', async () => {
+    const w = await worn(8)
+    expect(w.do('hold', 'tap', { turn: 1 }, 'hold')).toBe('Meditate | 1/10 | Tap to start | Undo')
+    expect(w.do('tap', 'hold')).toBe('Paused | 9:00 | [Go on] Stop')
+    expect(w.do('back', { pick: 'floss' }, { turn: 1 }, 'hold', 'hold')).toBe('Today | (4) | Good | Tap to change')
+    expect(w.memory.items).toMatchObject([{ do: 'add', amount: 1 }, { do: 'mood', amount: 4 }])
+  })
+
   it('says when the day is done, or free', async () => {
     const w = await worn(20)
     for (const f of w.scene.faces) if (f.status !== 'done') w.memory = write(w.memory, [{ do: 'reach', habit: f.habit.id }], moment(w.now))

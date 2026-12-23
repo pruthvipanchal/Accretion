@@ -253,7 +253,9 @@ export function step(w: Wrist, input: Input, scene: Scene): Step {
       return w.options ? choose(w, w.focus ?? 0, scene) : tap(w, scene)
     case 'hold': {
       const f = faces.find((x) => x.habit.id === w.at)
-      const options = f && !w.options && w.value === undefined && w.timer?.habit !== w.at ? optionsOf(f) : []
+      // In the middle of something there is nothing to choose from, so it was a slow tap.
+      if (!f || w.options || w.value !== undefined || w.timer?.habit === w.at) return step(w, 'tap', scene)
+      const options = optionsOf(f)
       return options.length ? quiet({ ...still(w), options, focus: 0 }, 'tick') : quiet(w, 'no')
     }
     case 'back':
