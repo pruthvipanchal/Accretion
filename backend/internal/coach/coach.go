@@ -35,6 +35,7 @@ Write the user's weekly review from the JSON they give you.
 - Be warm, specific and direct; celebrate real wins, name real slips without guilt.
 - Use behaviour-science tactics where they fit the data: implementation intentions ("When X, I will Y"), habit stacking, environment design, the two-minute rule, "never miss twice".
 - No medical, diet or clinical advice.
+- If there is mood data, treat links between mood and habits as patterns, never as causes. When mood is low, be gentle and suggest doing less, not more.
 - Format as Markdown with exactly three sections: "**This week**" (2-3 sentences), "**What's working**" (2-3 bullets), "**Focus for next week**" (3 concrete, numbered actions that reference specific habits).
 - At most 220 words. No preamble or sign-off.`
 
@@ -159,7 +160,27 @@ func (c *Coach) WeeklyReview(ctx context.Context, displayName string, habits []d
 		"perfectDays":       profile.Stats.PerfectDays,
 		"habits":            rows,
 		"habitPairs":        pairs,
-		"legendForLast7Day": "oldest→today; ✓ done, ½ partial, ✗ missed, rest = planned rest day, open = still open today, off = not scheduled, – = flexible goal not done that day",
+		"legendForLast7Day": "oldest→today; ✓ done (for a quit habit: limit kept), ½ partial, ✗ missed, rest = planned rest day, open = still open today, off = not scheduled, – = flexible goal not done that day",
+	}
+	// Mood goes in as averages only: what people write next to a check-in
+	// stays out of the prompt.
+	if m := an.Mood; m.Last7Days > 0 {
+		mood := map[string]any{"last7DaysAvg": round1(m.Last7), "checkInsLast7Days": m.Last7Days, "scale": "1 rough to 5 great"}
+		if m.Before7Days > 0 {
+			mood["previous30DaysAvg"] = round1(m.Before7)
+		}
+		var links []string
+		for _, l := range m.MoodLinks {
+			when, otherwise := "it is done", "it isn't"
+			if stats[l.HabitID].Kind == domain.KindQuit {
+				when, otherwise = "this limit is kept", "it is broken"
+			}
+			links = append(links, fmt.Sprintf("%s: mood averages %.1f on days %s, %.1f on days %s", l.Name, l.DoneAvg, when, l.MissedAvg, otherwise))
+		}
+		if links != nil {
+			mood["habitLinks"] = links
+		}
+		summary["mood"] = mood
 	}
 	b, err := json.MarshalIndent(summary, "", " ")
 	if err != nil {

@@ -256,26 +256,30 @@ func (s *Store) CreateRefreshToken(_ context.Context, t store.RefreshToken) erro
 func (s *Store) RotateRefreshToken(_ context.Context, oldHash []byte, next store.RefreshToken, now time.Time) (store.RefreshToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := hex.EncodeToString(oldHash)
+	key, nextKey := hex.EncodeToString(oldHash), hex.EncodeToString(next.Hash)
 	old, ok := s.st.Tokens[key]
 	if !ok {
 		return store.RefreshToken{}, store.ErrNotFound
 	}
+	same, taken := s.st.Tokens[nextKey]
 	if old.RevokedAt != nil {
 		if old.ReplacedBy != "" {
+			if taken && same.ID == old.ReplacedBy && same.RevokedAt == nil && now.Before(same.ExpiresAt) {
+				return same, nil
+			}
 			s.revokeFamily(old.FamilyID, now)
 			s.touch()
 			return store.RefreshToken{}, store.ErrTokenReused
 		}
 		return store.RefreshToken{}, store.ErrTokenInactive
 	}
-	if !now.Before(old.ExpiresAt) {
+	if !now.Before(old.ExpiresAt) || taken {
 		return store.RefreshToken{}, store.ErrTokenInactive
 	}
 	old.RevokedAt, old.ReplacedBy = &now, next.ID
 	s.st.Tokens[key] = old
 	next.UserID, next.FamilyID = old.UserID, old.FamilyID
-	s.st.Tokens[hex.EncodeToString(next.Hash)] = next
+	s.st.Tokens[nextKey] = next
 	s.touch()
 	return next, nil
 }
@@ -362,16 +366,12 @@ func (s *Store) ChangesSince(_ context.Context, userID string, cursor int64, lim
 	return out, cursor, more, nil
 }
 
-func (s *Store) Snapshot(_ context.Context, userID string) ([]domain.Habit, []domain.Entry, int64, error) {
+func (s *Store) Snapshot(_ context.Context, userID string) (store.Snapshot, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var (
-		habits  []domain.Habit
-		entries []domain.Entry
-		maxSeq  int64
-	)
+	var out store.Snapshot
 	for _, r := range s.byUser[userID] {
-		maxSeq = max(maxSeq, r.Seq)
+		out.Seq = max(out.Seq, r.Seq)
 		if r.Deleted {
 			continue
 		}
@@ -379,25 +379,37 @@ func (s *Store) Snapshot(_ context.Context, userID string) ([]domain.Habit, []do
 		case store.EntityHabit:
 			var h domain.Habit
 			if err := json.Unmarshal(r.Data, &h); err != nil {
-				return nil, nil, 0, err
+				return store.Snapshot{}, err
 			}
-			habits = append(habits, h)
+			out.Habits = append(out.Habits, h)
 		case store.EntityEntry:
 			var e domain.Entry
 			if err := json.Unmarshal(r.Data, &e); err != nil {
-				return nil, nil, 0, err
+				return store.Snapshot{}, err
 			}
-			entries = append(entries, e)
+			out.Entries = append(out.Entries, e)
+		case store.EntityMood:
+			var m domain.Mood
+			if err := json.Unmarshal(r.Data, &m); err != nil {
+				return store.Snapshot{}, err
+			}
+			out.Moods = append(out.Moods, m)
 		}
 	}
-	sortHabits(habits)
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Date != entries[j].Date {
-			return entries[i].Date < entries[j].Date
+	sortHabits(out.Habits)
+	sort.Slice(out.Entries, func(i, j int) bool {
+		if out.Entries[i].Date != out.Entries[j].Date {
+			return out.Entries[i].Date < out.Entries[j].Date
 		}
-		return entries[i].ID < entries[j].ID
+		return out.Entries[i].ID < out.Entries[j].ID
 	})
-	return habits, entries, maxSeq, nil
+	sort.Slice(out.Moods, func(i, j int) bool {
+		if out.Moods[i].Date != out.Moods[j].Date {
+			return out.Moods[i].Date < out.Moods[j].Date
+		}
+		return out.Moods[i].ID < out.Moods[j].ID
+	})
+	return out, nil
 }
 
 func sortHabits(hs []domain.Habit) {

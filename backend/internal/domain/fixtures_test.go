@@ -31,6 +31,7 @@ type fixtureCase struct {
 	WeekStart int           `json:"weekStart"`
 	Habits    []Habit       `json:"habits"`
 	Entries   []Entry       `json:"entries"`
+	Moods     []Mood        `json:"moods,omitempty"`
 	Expect    fixtureExpect `json:"expect"`
 }
 
@@ -55,6 +56,7 @@ type analyticsExpect struct {
 	Hours        []int         `json:"hours"`
 	Habits       []habitRow    `json:"habits"`
 	Correlations []Correlation `json:"correlations"`
+	Mood         *MoodStats    `json:"mood,omitempty"` // only for cases with check-ins
 }
 
 type habitRow struct {
@@ -111,7 +113,7 @@ func expectFor(c fixtureCase) fixtureExpect {
 	for _, a := range ComputeAchievements(e.Stats) {
 		e.Achievements[a.ID] = a.Progress
 	}
-	an := ComputeAnalytics(c.Habits, c.Entries, c.Today, c.WeekStart)
+	an := ComputeAnalytics(c.Habits, c.Entries, c.Moods, c.Today, c.WeekStart)
 	ae := analyticsExpect{Overall: an.Overall, HeatmapDays: len(an.Heatmap), Weekdays: an.Weekdays, Hours: an.Hours, Correlations: an.Correlations}
 	for _, cell := range an.Heatmap {
 		ae.HeatmapDue += cell.Due
@@ -123,6 +125,9 @@ func expectFor(c fixtureCase) fixtureExpect {
 	for _, r := range an.Habits {
 		ae.Habits = append(ae.Habits, habitRow{ID: r.ID, Today: r.Today, Rate30: r.Rate30, TotalDone: r.TotalDone, BestWeekday: r.BestWeekday,
 			WorstWeekday: r.WorstWeekday, PeakHour: r.PeakHour, AgeDays: r.AgeDays, Archived: r.Archived, Period: r.Period})
+	}
+	if len(c.Moods) > 0 {
+		ae.Mood = &an.Mood
 	}
 	e.Analytics = ae
 	return e
@@ -259,6 +264,107 @@ func fixtureCases() []fixtureCase {
 	}
 	cases = append(cases, fixtureCase{Name: "correlated habits and weekday gaps", Today: d("2026-12-09"), WeekStart: 1, Habits: []Habit{gym2, shake, news}, Entries: pairEntries})
 
+	// Limits: their good days are the ones without the thing they name, and
+	// the coach has to word every pattern that way round. In the first case the
+	// limits help, move together and keep up; in the second they weigh on the
+	// mood, crowd out a habit and mostly fail.
+	limitStart := d("2026-09-25")
+	coffeeCap := hab("26262626", "Coffee", func(h *Habit) {
+		h.StartDate, h.Kind, h.Measure, h.Target, h.Unit = limitStart, KindQuit, MeasureCount, 2, "cups"
+	})
+	screens := hab("27272727", "Late screens", func(h *Habit) { h.StartDate, h.Kind = limitStart, KindQuit })
+	smoking := hab("28282828", "Smoking", func(h *Habit) { h.StartDate, h.Kind = limitStart, KindQuit })
+	journal := hab("29292929", "Journal", func(h *Habit) { h.StartDate = limitStart })
+	var goodEntries, hardEntries []Entry
+	var goodMoods, hardMoods []Mood
+	rate := func(day Date, mood int) Mood {
+		n++
+		return Mood{ID: uuid("cccccccc", n), Date: day, Mood: min(5, max(1, mood))}
+	}
+	seed = 23
+	for day := limitStart; day < d("2026-12-09"); day++ {
+		slip := next()%10 < 3
+		cups := 1 + float64(next()%2)
+		if slip {
+			cups = 4
+		}
+		goodEntries = append(goodEntries, entry(coffeeCap, day.String(), cups, false))
+		if slip != (next()%10 == 0) {
+			goodEntries = append(goodEntries, entry(screens, day.String(), 1, false))
+		}
+		mood := 4
+		if slip {
+			mood = 2
+		}
+		goodMoods = append(goodMoods, rate(day, mood+int(next()%2)))
+
+		smoked := next()%10 < 7
+		if smoked {
+			hardEntries = append(hardEntries, entry(smoking, day.String(), 1, false))
+		}
+		if smoked != (next()%10 == 0) {
+			hardEntries = append(hardEntries, entry(journal, day.String(), 1, false))
+		}
+		mood = 2
+		if smoked {
+			mood = 3
+		}
+		hardMoods = append(hardMoods, rate(day, mood+int(next()%2)))
+	}
+	cases = append(cases,
+		fixtureCase{Name: "limits that help", Today: d("2026-12-09"), WeekStart: 1, Habits: []Habit{coffeeCap, screens}, Entries: goodEntries, Moods: goodMoods},
+		fixtureCase{Name: "limits that weigh", Today: d("2026-12-09"), WeekStart: 1, Habits: []Habit{smoking, journal}, Entries: hardEntries, Moods: hardMoods})
+
+	// Check-ins that rise with one habit, fall with another, and ignore a
+	// third. Some days are unrated, some lack energy, and some were rated on
+	// two devices. The last week is a rough one.
+	walk := hab("22222222", "Walk outside", func(h *Habit) { h.StartDate, h.Emoji, h.Daypart = d("2026-09-20"), "🚶", DaypartMorning })
+	swim := hab("23232323", "Swim", func(h *Habit) { h.StartDate, h.Schedule = d("2026-09-20"), Schedule{Type: ScheduleWeekly, Times: 3} })
+	scroll := hab("24242424", "No late scrolling", func(h *Habit) { h.StartDate, h.Kind, h.Daypart = d("2026-09-20"), KindQuit, DaypartEvening })
+	overtime := hab("25252525", "Overtime", func(h *Habit) {
+		h.StartDate, h.Measure, h.Target, h.Unit = d("2026-09-20"), MeasureDuration, 60, "min"
+	})
+	var moodEntries []Entry
+	var moods []Mood
+	m := 0
+	checkIn := func(day Date, mood, energy int) {
+		m++
+		moods = append(moods, Mood{ID: uuid("dddddddd", m), Date: day, Mood: min(5, max(1, mood)), Energy: energy})
+	}
+	seed = 11
+	for day := d("2026-09-20"); day <= d("2026-12-09"); day++ {
+		mood, energy := 3, 2+int(next()%2)
+		if next()%10 < 6 {
+			moodEntries = append(moodEntries, entry(walk, day.String(), 1, false))
+			mood, energy = mood+1, energy+1
+		}
+		if next()%10 < 4 {
+			moodEntries = append(moodEntries, entry(swim, day.String(), 1, false))
+			energy++
+		}
+		if next()%10 < 3 {
+			moodEntries = append(moodEntries, entry(scroll, day.String(), 1, false))
+		}
+		if next()%10 < 4 {
+			moodEntries = append(moodEntries, entry(overtime, day.String(), float64(30*(1+next()%3)), false))
+			mood--
+		}
+		if day > d("2026-12-02") {
+			mood -= 2
+		}
+		switch r := next() % 10; {
+		case r == 0: // no check-in
+		case r == 1:
+			checkIn(day, mood, 0)
+		case r == 2:
+			checkIn(day, mood, energy)
+			checkIn(day, mood+1, 0)
+		default:
+			checkIn(day, mood+int(next()%2), energy)
+		}
+	}
+	cases = append(cases, fixtureCase{Name: "mood check-ins linked to habits", Today: d("2026-12-09"), WeekStart: 1, Habits: []Habit{walk, swim, scroll, overtime}, Entries: moodEntries, Moods: moods})
+
 	for i := range cases {
 		cases[i].Expect = expectFor(cases[i])
 	}
@@ -304,5 +410,9 @@ func TestGoldenFixtures(t *testing.T) {
 	}
 	if math.IsNaN(first.Strength) || first.Strength <= 0 || first.Strength >= 1 {
 		t.Fatalf("strength out of range: %v", first.Strength)
+	}
+	mood := parsed.Cases[len(parsed.Cases)-1].Expect.Analytics.Mood
+	if mood == nil || len(mood.MoodLinks) != 2 || mood.MoodLinks[0].Name != "Walk outside" || mood.MoodLinks[0].Lift <= 0 || mood.MoodLinks[1].Name != "Overtime" || mood.MoodLinks[1].Lift >= 0 {
+		t.Fatalf("mood links drifted: %+v", mood)
 	}
 }

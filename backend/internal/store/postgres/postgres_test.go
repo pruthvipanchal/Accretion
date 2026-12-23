@@ -38,7 +38,7 @@ func TestConformance(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	storetest.Run(t, func(t *testing.T) store.Store {
-		if _, err := db.ExecContext(ctx, `TRUNCATE users, refresh_tokens, habits, entries, push_subscriptions, reminder_log, coach_reviews CASCADE`); err != nil {
+		if _, err := db.ExecContext(ctx, `TRUNCATE users, refresh_tokens, habits, entries, moods, push_subscriptions, reminder_log, coach_reviews CASCADE`); err != nil {
 			t.Fatal(err)
 		}
 		return s

@@ -98,7 +98,7 @@ func TestAnthropicClientAndWeeklyReview(t *testing.T) {
 	h := domain.Habit{ID: "11111111-1111-4111-8111-111111111111", Name: "Read", Kind: domain.KindBuild, Measure: domain.MeasureCheck, Target: 1,
 		Schedule: domain.Schedule{Type: domain.ScheduleDaily}, StartDate: today - 10}
 	entries := []domain.Entry{{ID: "e1", HabitID: h.ID, Date: today - 1, Value: 1, Note: "Finished chapter 3"}}
-	an := domain.ComputeAnalytics([]domain.Habit{h}, entries, today, 1)
+	an := domain.ComputeAnalytics([]domain.Habit{h}, entries, nil, today, 1)
 	profile := domain.ComputeProfile([]domain.Habit{h}, entries, today, 1)
 	text, err := c.WeeklyReview(context.Background(), "Pruthvi", []domain.Habit{h}, entries, an, profile, today)
 	if err != nil || !strings.HasPrefix(text, "**This week**") {
@@ -106,6 +106,43 @@ func TestAnthropicClientAndWeeklyReview(t *testing.T) {
 	}
 	if _, err := (&Coach{}).WeeklyReview(context.Background(), "", nil, nil, an, profile, today); err != ErrDisabled {
 		t.Fatalf("disabled coach: %v", err)
+	}
+}
+
+// The review may use how days were rated, but what people write next to a
+// check-in stays private.
+func TestWeeklyReviewMoodStaysPrivate(t *testing.T) {
+	var prompt string
+	srv := fakeClaude(t, "Fine.", func(_ *http.Request, body map[string]any) {
+		prompt = body["messages"].([]any)[0].(map[string]any)["content"].(string)
+	})
+	defer srv.Close()
+	today := domain.MustDate("2026-12-09")
+	habit := domain.Habit{ID: "11111111-1111-4111-8111-111111111111", Name: "Coffee", Kind: domain.KindQuit, Measure: domain.MeasureCount, Target: 2, Unit: "cups",
+		Schedule: domain.Schedule{Type: domain.ScheduleDaily}, StartDate: today - 40}
+	var entries []domain.Entry
+	var moods []domain.Mood
+	for i := 0; i <= 40; i++ {
+		day, mood := today-domain.Date(i), 4+i%2
+		if i%3 == 0 {
+			entries = append(entries, domain.Entry{ID: "e", HabitID: habit.ID, Date: day, Value: 5})
+			mood = 2
+		}
+		moods = append(moods, domain.Mood{ID: "m", Date: day, Mood: mood, Note: "argued with a friend"})
+	}
+	habits := []domain.Habit{habit}
+	an := domain.ComputeAnalytics(habits, entries, moods, today, 1)
+	c := &Coach{LLM: &Anthropic{APIKey: "k", BaseURL: srv.URL}}
+	if _, err := c.WeeklyReview(context.Background(), "", habits, entries, an, domain.ComputeProfile(habits, entries, today, 1), today); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"last7DaysAvg", "on days this limit is kept"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q: %s", want, prompt)
+		}
+	}
+	if strings.Contains(prompt, "argued") {
+		t.Errorf("a mood note reached the prompt: %s", prompt)
 	}
 }
 

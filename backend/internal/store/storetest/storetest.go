@@ -45,6 +45,15 @@ func entryDoc(t *testing.T, id, habitID string, day domain.Date, v float64) json
 	return b
 }
 
+func moodDoc(t *testing.T, id string, day domain.Date, mood int) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(domain.Mood{ID: id, Date: day, Mood: mood, Energy: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func newUser(t *testing.T, s store.Store, email string) store.User {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -99,6 +108,11 @@ func Run(t *testing.T, open Opener) {
 		if err != nil || got.UserID != u.ID || got.FamilyID != t1.FamilyID {
 			t.Fatalf("rotate = %+v, %v", got, err)
 		}
+		// The same request again is a retry after a lost answer, not a replay.
+		retry := store.RefreshToken{ID: uid("cccccccc"), Hash: t2.Hash, ExpiresAt: now.Add(9 * time.Hour), CreatedAt: now}
+		if got, err := s.RotateRefreshToken(ctx, t1.Hash, retry, now); err != nil || got.UserID != u.ID || got.FamilyID != t1.FamilyID || got.ID != t2.ID || !got.ExpiresAt.Equal(t2.ExpiresAt) {
+			t.Fatalf("retry = %+v, %v", got, err)
+		}
 		// Replaying the rotated token is theft: the whole family dies.
 		t3 := store.RefreshToken{ID: uid("cccccccc"), Hash: []byte("hash-three-0000000000000000000000"), ExpiresAt: now.Add(time.Hour), CreatedAt: now}
 		if _, err := s.RotateRefreshToken(ctx, t1.Hash, t3, now); !errors.Is(err, store.ErrTokenReused) {
@@ -106,6 +120,35 @@ func Run(t *testing.T, open Opener) {
 		}
 		if _, err := s.RotateRefreshToken(ctx, t2.Hash, t3, now); !errors.Is(err, store.ErrTokenInactive) {
 			t.Fatalf("family should be revoked: %v", err)
+		}
+		// The retry stops working once the token it asked for is dead or used.
+		if _, err := s.RotateRefreshToken(ctx, t1.Hash, retry, now); !errors.Is(err, store.ErrTokenReused) {
+			t.Fatalf("retry after the family died: %v", err)
+		}
+		a := store.RefreshToken{ID: uid("cccccccc"), UserID: u.ID, FamilyID: uid("dddddddd"), Hash: []byte("hash-a-00000000000000000000000000"), ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+		b := store.RefreshToken{ID: uid("cccccccc"), Hash: []byte("hash-b-00000000000000000000000000"), ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+		c := store.RefreshToken{ID: uid("cccccccc"), Hash: []byte("hash-c-00000000000000000000000000"), ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+		if err := s.CreateRefreshToken(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range [][2]store.RefreshToken{{a, b}, {b, c}} {
+			if _, err := s.RotateRefreshToken(ctx, step[0].Hash, step[1], now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.RotateRefreshToken(ctx, a.Hash, b, now); !errors.Is(err, store.ErrTokenReused) {
+			t.Fatalf("retry of a used token: %v", err)
+		}
+		// A next token that exists already can't be taken over.
+		d := store.RefreshToken{ID: uid("cccccccc"), UserID: u.ID, FamilyID: uid("dddddddd"), Hash: []byte("hash-d-00000000000000000000000000"), ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+		if err := s.CreateRefreshToken(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RotateRefreshToken(ctx, d.Hash, store.RefreshToken{ID: uid("cccccccc"), Hash: c.Hash, ExpiresAt: now.Add(time.Hour), CreatedAt: now}, now); !errors.Is(err, store.ErrTokenInactive) {
+			t.Fatalf("taken next token: %v", err)
+		}
+		if _, err := s.RotateRefreshToken(ctx, d.Hash, store.RefreshToken{ID: uid("cccccccc"), Hash: []byte("hash-e-00000000000000000000000000"), ExpiresAt: now.Add(time.Hour), CreatedAt: now}, now); err != nil {
+			t.Fatalf("a refused request should leave the token usable: %v", err)
 		}
 		// Expiry and logout.
 		t4 := store.RefreshToken{ID: uid("cccccccc"), UserID: u.ID, FamilyID: uid("dddddddd"), Hash: []byte("hash-four-00000000000000000000000"), ExpiresAt: now.Add(time.Minute), CreatedAt: now}
@@ -215,13 +258,57 @@ func Run(t *testing.T, open Opener) {
 			t.Fatalf("page 2 = %d more=%v", len(page), more)
 		}
 
-		habits, entries, maxSeq, err := s.Snapshot(ctx, u.ID)
-		if err != nil || len(habits) != 1 || len(entries) != 5 || maxSeq < c1 {
-			t.Fatalf("snapshot = %d habits, %d entries, seq %d, %v", len(habits), len(entries), maxSeq, err)
+		snap, err := s.Snapshot(ctx, u.ID)
+		if err != nil || len(snap.Habits) != 1 || len(snap.Entries) != 5 || len(snap.Moods) != 0 || snap.Seq < c1 {
+			t.Fatalf("snapshot = %d habits, %d entries, %d moods, seq %d, %v", len(snap.Habits), len(snap.Entries), len(snap.Moods), snap.Seq, err)
 		}
 		on, err := s.EntriesOn(ctx, u.ID, hid, day)
 		if err != nil || len(on) != 1 {
 			t.Fatalf("entries on day = %+v %v", on, err)
+		}
+	})
+
+	t.Run("moods", func(t *testing.T) {
+		s := open(t)
+		u := newUser(t, s, "mood@example.com")
+		other := newUser(t, s, "mood-other@example.com")
+		day := domain.MustDate("2026-12-09")
+		early, late := uid("abcdabcd"), uid("abcdabcd")
+
+		// A mood needs no habit, and the snapshot orders by day.
+		res, err := s.ApplyMutations(ctx, u.ID, []store.Mutation{
+			{Entity: store.EntityMood, ID: late, Op: store.OpUpsert, HLC: hlc(1000, 0), Data: moodDoc(t, late, day, 4), Day: day},
+			{Entity: store.EntityMood, ID: early, Op: store.OpUpsert, HLC: hlc(1000, 1), Data: moodDoc(t, early, day-3, 2), Day: day - 3},
+		})
+		if err != nil || res[0].Status != store.StatusApplied || res[1].Status != store.StatusApplied {
+			t.Fatalf("apply = %+v %v", res, err)
+		}
+		snap, err := s.Snapshot(ctx, u.ID)
+		if err != nil || len(snap.Moods) != 2 || snap.Moods[0].ID != early || snap.Moods[1].Mood != 4 || snap.Moods[1].Energy != 3 || snap.Seq != res[1].Seq {
+			t.Fatalf("snapshot = %+v %v", snap, err)
+		}
+
+		// Clocks and ownership work as they do for every other document.
+		res, _ = s.ApplyMutations(ctx, u.ID, []store.Mutation{{Entity: store.EntityMood, ID: late, Op: store.OpUpsert, HLC: hlc(900, 0), Data: moodDoc(t, late, day, 1), Day: day}})
+		if res[0].Status != store.StatusStale {
+			t.Fatalf("older clock = %+v", res)
+		}
+		res, _ = s.ApplyMutations(ctx, other.ID, []store.Mutation{{Entity: store.EntityMood, ID: late, Op: store.OpDelete, HLC: hlc(5000, 0)}})
+		if res[0].Status != store.StatusRejected || res[0].Error != "forbidden" {
+			t.Fatalf("cross-user = %+v", res)
+		}
+
+		// A delete leaves a tombstone that other devices can pull.
+		_, _ = s.ApplyMutations(ctx, u.ID, []store.Mutation{{Entity: store.EntityMood, ID: early, Op: store.OpDelete, HLC: hlc(2000, 0)}})
+		changes, _, _, err := s.ChangesSince(ctx, u.ID, 0, 100)
+		if err != nil || len(changes) != 2 {
+			t.Fatalf("changes = %+v %v", changes, err)
+		}
+		if c := changes[1]; c.Entity != store.EntityMood || c.ID != early || !c.Deleted {
+			t.Fatalf("tombstone = %+v", c)
+		}
+		if snap, _ := s.Snapshot(ctx, u.ID); len(snap.Moods) != 1 || snap.Seq != changes[1].Seq {
+			t.Fatalf("after delete = %+v", snap)
 		}
 	})
 

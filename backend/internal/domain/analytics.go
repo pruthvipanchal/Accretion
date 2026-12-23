@@ -14,6 +14,7 @@ type Analytics struct {
 	Hours        []int         `json:"hours"`
 	Habits       []HabitStats  `json:"habits"`
 	Correlations []Correlation `json:"correlations"`
+	Mood         MoodStats     `json:"mood"`
 }
 
 // Overall summarises consistency across every habit.
@@ -91,8 +92,9 @@ const (
 	maxCorrelations   = 6
 )
 
-// ComputeAnalytics derives every insight metric from habits and entries.
-func ComputeAnalytics(habits []Habit, entries []Entry, today Date, weekStart int) Analytics {
+// ComputeAnalytics derives every insight metric from habits, entries and
+// mood check-ins.
+func ComputeAnalytics(habits []Habit, entries []Entry, moods []Mood, today Date, weekStart int) Analytics {
 	logs := BuildLogs(entries)
 	a := Analytics{Today: today, Weekdays: make([]WeekdayStat, 7), Hours: make([]int, 24)}
 	for i := range a.Weekdays {
@@ -232,6 +234,7 @@ func ComputeAnalytics(habits []Habit, entries []Entry, today Date, weekStart int
 	}
 
 	a.Correlations = correlations(habits, logs, windowStart, today)
+	a.Mood = ComputeMood(habits, logs, moods, today)
 	return a
 }
 

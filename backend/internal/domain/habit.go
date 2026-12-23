@@ -41,6 +41,17 @@ const (
 	ScheduleMonthly  ScheduleType = "monthly"  // N times per calendar month, any days
 )
 
+// Daypart is the part of the day a habit belongs to. Clients group today's
+// habits by it; the engine ignores it.
+type Daypart string
+
+const (
+	DaypartAny       Daypart = "" // no fixed time
+	DaypartMorning   Daypart = "morning"
+	DaypartAfternoon Daypart = "afternoon"
+	DaypartEvening   Daypart = "evening"
+)
+
 // Schedule describes when a habit is due.
 type Schedule struct {
 	Type  ScheduleType `json:"type"`
@@ -150,6 +161,7 @@ type Habit struct {
 	Target      float64  `json:"target"`
 	Unit        string   `json:"unit,omitempty"`
 	Schedule    Schedule `json:"schedule"`
+	Daypart     Daypart  `json:"daypart,omitempty"`
 	StartDate   Date     `json:"startDate"`
 	// ArchivedOn freezes evaluation at that day while keeping history.
 	ArchivedOn *Date `json:"archivedOn,omitempty"`
@@ -257,6 +269,11 @@ func (h Habit) Validate() error {
 	}
 	if h.Kind == KindQuit && h.Schedule.PeriodBased() {
 		return errors.New("quit habits need a day-based schedule (daily, weekdays or interval)")
+	}
+	switch h.Daypart {
+	case DaypartAny, DaypartMorning, DaypartAfternoon, DaypartEvening:
+	default:
+		return fmt.Errorf("unknown daypart %q", h.Daypart)
 	}
 	if h.StartDate < minDate || h.StartDate > maxDate {
 		return errors.New("startDate must be between 2000-01-01 and 2100-12-31")

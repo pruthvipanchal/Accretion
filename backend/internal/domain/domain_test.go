@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -362,7 +363,7 @@ func TestAnalyticsCorrelationsAndWeekdays(t *testing.T) {
 			add(c, x, 21*60)
 		}
 	}
-	an := ComputeAnalytics([]Habit{a, b, c}, entries, today, 1)
+	an := ComputeAnalytics([]Habit{a, b, c}, entries, nil, today, 1)
 	if len(an.Correlations) == 0 || an.Correlations[0].A != idA || an.Correlations[0].B != idB || !near(an.Correlations[0].Phi, 1) {
 		t.Fatalf("correlations = %+v", an.Correlations)
 	}
@@ -402,6 +403,92 @@ func padID(n int) string {
 	return string(v)
 }
 
+func TestMoodTrendAndLinks(t *testing.T) {
+	today := d("2026-12-31")
+	walk, tea, gym := daily(idA, "2026-12-01"), daily(idB, "2026-12-01"), daily(idC, "2026-12-01")
+	walk.Name, tea.Name, gym.Name = "Walk", "Tea", "Gym"
+	gym.Schedule = Schedule{Type: ScheduleWeekly, Times: 3}
+	var entries []Entry
+	var moods []Mood
+	n := 0
+	log := func(h Habit, day Date) {
+		n++
+		entries = append(entries, Entry{ID: "eeeeeeee-0000-4000-8000-" + padID(n), HabitID: h.ID, Date: day, Value: 1})
+	}
+	rate := func(day Date, mood, energy int) {
+		n++
+		moods = append(moods, Mood{ID: "dddddddd-0000-4000-8000-" + padID(n), Date: day, Mood: mood, Energy: energy})
+	}
+	for x := walk.StartDate; x < today; x++ {
+		i := int(x - walk.StartDate)
+		if i%2 == 0 { // walking days are a full point better, with some spread
+			log(walk, x)
+			rate(x, 4+i/2%2, 4)
+		} else {
+			rate(x, 3+i/2%2, 2)
+		}
+		if i%8 < 4 { // tea is unrelated to how the day feels
+			log(tea, x)
+		}
+		if i%4 == 0 { // a flexible habit's idle days count as "not done"
+			log(gym, x)
+		}
+	}
+	rate(today, 5, 5) // today counts for the trend, not for the links
+
+	s := ComputeMood([]Habit{walk, tea, gym}, BuildLogs(entries), moods, today)
+	if len(s.Days) != 31 || s.Days[30] != (MoodDay{Date: today, Mood: 5, Energy: 5}) {
+		t.Fatalf("days = %d, last = %+v", len(s.Days), s.Days[len(s.Days)-1])
+	}
+	if s.Last7Days != 7 || s.Before7Days != 24 || s.Last30Days != 30 {
+		t.Fatalf("day counts = %+v", s)
+	}
+	if len(s.MoodLinks) != 1 || s.MoodLinks[0].HabitID != idA || !near(s.MoodLinks[0].Lift, 1) || s.MoodLinks[0].DoneDays != 15 || s.MoodLinks[0].MissedDays != 15 {
+		t.Fatalf("mood links = %+v", s.MoodLinks)
+	}
+	if len(s.EnergyLinks) != 2 || s.EnergyLinks[0].HabitID != idA || !near(s.EnergyLinks[0].Lift, 2) || s.EnergyLinks[1].HabitID != idC {
+		t.Fatalf("energy links = %+v", s.EnergyLinks)
+	}
+
+	// The same gap over only a few days is noise, not a pattern.
+	few := ComputeMood([]Habit{walk}, BuildLogs(entries), moods[:8], today)
+	if len(few.MoodLinks) != 0 {
+		t.Fatalf("reported a link from 8 days: %+v", few.MoodLinks)
+	}
+	// Two check-ins on one day (one per offline device) average out.
+	twice := ComputeMood(nil, nil, []Mood{{Date: today, Mood: 2}, {Date: today, Mood: 5, Energy: 3}}, today)
+	if len(twice.Days) != 1 || twice.Days[0].Mood != 3.5 || twice.Days[0].Energy != 3 || twice.Last7Days != 1 {
+		t.Fatalf("two devices = %+v", twice)
+	}
+	none := ComputeMood([]Habit{walk}, nil, nil, today)
+	if none.Days == nil || none.MoodLinks == nil || none.EnergyLinks == nil || none.Last7 != 0 || none.Last30Days != 0 {
+		t.Fatalf("no check-ins = %+v", none)
+	}
+}
+
+func TestMoodValidation(t *testing.T) {
+	ok := Mood{ID: " " + idA + " ", Date: d("2026-12-01"), Mood: 3, Note: " fine "}
+	ok.Normalize()
+	if err := ok.Validate(); err != nil || ok.Note != "fine" || ok.ID != idA {
+		t.Fatalf("valid mood rejected: %+v %v", ok, err)
+	}
+	for i, mutate := range []func(m *Mood){
+		func(m *Mood) { m.ID = "nope" },
+		func(m *Mood) { m.Mood = 0 },
+		func(m *Mood) { m.Mood = 6 },
+		func(m *Mood) { m.Energy = -1 },
+		func(m *Mood) { m.Energy = 6 },
+		func(m *Mood) { m.Date = NewDate(1999, 1, 1) },
+		func(m *Mood) { m.Note = strings.Repeat("é", 2001) },
+	} {
+		m := ok
+		mutate(&m)
+		if m.Validate() == nil {
+			t.Errorf("case %d: expected validation error for %+v", i, m)
+		}
+	}
+}
+
 func TestValidation(t *testing.T) {
 	ok := daily(idA, "2026-12-01")
 	ok.Name = "Read"
@@ -423,6 +510,7 @@ func TestValidation(t *testing.T) {
 		func(h *Habit) { h.StackAfter = h.ID },
 		func(h *Habit) { h.Measure, h.Target = MeasureCount, 0 },
 		func(h *Habit) { h.StartDate = NewDate(1999, 1, 1) },
+		func(h *Habit) { h.Daypart = "midnight" },
 	}
 	for i, mutate := range bad {
 		h := ok

@@ -18,7 +18,7 @@ test-web: ## Typecheck and test the web app
 	cd web && npm run typecheck && npm test
 
 fixtures: ## Regenerate the shared engine fixtures from the Go engine
-	cd backend && go test ./internal/domain -run TestGoldenFixtures -update
+	cd backend && go test ./internal/domain ./internal/coach -p 1 -run TestGoldenFixtures -update
 
 keys: ## Write .env with fresh secrets (refuses to overwrite)
 	@test ! -f .env || (echo ".env already exists" && exit 1)

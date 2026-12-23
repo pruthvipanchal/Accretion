@@ -55,7 +55,13 @@ type Entity string
 const (
 	EntityHabit Entity = "habit"
 	EntityEntry Entity = "entry"
+	EntityMood  Entity = "mood"
 )
+
+// Known reports whether e is a document type this server can store.
+func (e Entity) Known() bool {
+	return e == EntityHabit || e == EntityEntry || e == EntityMood
+}
 
 // Op is a sync mutation operation.
 type Op string
@@ -74,7 +80,8 @@ type Mutation struct {
 	HLC    string
 	// Data is the canonical JSON document (nil for deletes).
 	Data json.RawMessage
-	// HabitID and Day index entries (zero values for habits).
+	// HabitID and Day index entries, and Day indexes moods. They are zero
+	// for documents without one.
 	HabitID string
 	Day     domain.Date
 }
@@ -103,6 +110,15 @@ type Change struct {
 	HLC     string          `json:"hlc"`
 	Seq     int64           `json:"seq"`
 	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+// Snapshot is everything a user has live (not deleted) at one moment.
+type Snapshot struct {
+	Habits  []domain.Habit
+	Entries []domain.Entry
+	Moods   []domain.Mood
+	// Seq is the highest seq the user has, which doubles as a cache version.
+	Seq int64
 }
 
 // PushSubscription is a browser Web Push endpoint.
@@ -141,8 +157,10 @@ type Store interface {
 
 	CreateRefreshToken(ctx context.Context, t RefreshToken) error
 	// RotateRefreshToken atomically retires the token with oldHash and
-	// stores next in the same family. Presenting an already-rotated token
-	// revokes the family and returns ErrTokenReused.
+	// stores next in the same family. Asking again with the same next token
+	// before that one is used is a retry after a lost answer: it succeeds and
+	// changes nothing. Any other use of a rotated token revokes the family
+	// and returns ErrTokenReused.
 	RotateRefreshToken(ctx context.Context, oldHash []byte, next RefreshToken, now time.Time) (RefreshToken, error)
 	RevokeRefreshFamily(ctx context.Context, hash []byte, now time.Time) error
 
@@ -152,9 +170,8 @@ type Store interface {
 	// ChangesSince returns up to limit changes with seq > cursor in seq
 	// order, the new cursor, and whether more remain.
 	ChangesSince(ctx context.Context, userID string, cursor int64, limit int) ([]Change, int64, bool, error)
-	// Snapshot returns the user's live (non-deleted) habits and entries and
-	// the highest seq they have, which doubles as a cache version.
-	Snapshot(ctx context.Context, userID string) ([]domain.Habit, []domain.Entry, int64, error)
+	// Snapshot returns the user's live (non-deleted) documents.
+	Snapshot(ctx context.Context, userID string) (Snapshot, error)
 	// EntriesOn returns live entries for one habit on one day.
 	EntriesOn(ctx context.Context, userID, habitID string, day domain.Date) ([]domain.Entry, error)
 

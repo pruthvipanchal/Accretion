@@ -24,6 +24,7 @@ var (
 	ErrInvalidCredentials = errors.New("incorrect email or password")
 	ErrInvalidTimezone    = errors.New("unknown timezone")
 	ErrSessionExpired     = errors.New("session expired, please sign in again")
+	ErrInvalidNextToken   = errors.New("nextToken must be 32 random bytes in unpadded base64url")
 )
 
 // Session is what a successful sign-in returns.
@@ -158,12 +159,20 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 	return s.startSession(ctx, u, ids.New(), userAgent)
 }
 
-// Refresh rotates a refresh token and issues a fresh access token.
-func (s *Service) Refresh(ctx context.Context, refreshToken, userAgent string) (Session, error) {
+// Refresh rotates a refresh token and issues a fresh access token. A client
+// may choose the next token itself. It writes that down before asking, so
+// when the answer gets lost it can send the same request again, which a
+// thief holding only the old token cannot.
+func (s *Service) Refresh(ctx context.Context, refreshToken, nextToken, userAgent string) (Session, error) {
 	now := s.now()
-	raw, hash, err := newRefreshSecret()
-	if err != nil {
-		return Session{}, err
+	raw, hash := nextToken, hashToken(nextToken)
+	if nextToken == "" {
+		var err error
+		if raw, hash, err = newRefreshSecret(); err != nil {
+			return Session{}, err
+		}
+	} else if b, err := base64.RawURLEncoding.Strict().DecodeString(nextToken); err != nil || len(b) != refreshSecretLen {
+		return Session{}, ErrInvalidNextToken
 	}
 	next := store.RefreshToken{ID: ids.New(), Hash: hash, ExpiresAt: now.Add(s.refreshTTL()), CreatedAt: now, UserAgent: truncate(userAgent, 200)}
 	rotated, err := s.Store.RotateRefreshToken(ctx, hashToken(refreshToken), next, now)
@@ -219,8 +228,10 @@ func (s *Service) startSession(ctx context.Context, u store.User, family, userAg
 	return Session{AccessToken: access, ExpiresIn: int(s.accessTTL().Seconds()), RefreshToken: raw, User: u}, nil
 }
 
+const refreshSecretLen = 32
+
 func newRefreshSecret() (string, []byte, error) {
-	b := make([]byte, 32)
+	b := make([]byte, refreshSecretLen)
 	if _, err := rand.Read(b); err != nil {
 		return "", nil, err
 	}

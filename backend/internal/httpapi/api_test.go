@@ -119,11 +119,14 @@ func TestEndToEnd(t *testing.T) {
 		muts = append(muts, map[string]any{"entity": "entry", "id": id, "op": "upsert", "hlc": fmt.Sprintf("%013d-%04d-phone", now.UnixMilli()-1000, i+1),
 			"data": map[string]any{"id": id, "habitId": habit, "date": day, "value": 1, "timeOfDay": 7*60 + 10}})
 	}
+	moodID := "0193a1b2-0000-7000-8000-000000000900"
+	muts = append(muts, map[string]any{"entity": "mood", "id": moodID, "op": "upsert", "hlc": fmt.Sprintf("%013d-0100-phone", now.UnixMilli()-1000),
+		"data": map[string]any{"id": moodID, "date": "2026-12-09", "mood": 5, "energy": 4}})
 	var syncResp syncsvc.Response
 	if code := h.do("POST", "/v1/sync", map[string]any{"cursor": 0, "mutations": muts}, &syncResp); code != http.StatusOK {
 		t.Fatalf("sync = %d", code)
 	}
-	if len(syncResp.Results) != 9 || len(syncResp.Changes) != 9 || syncResp.Cursor == 0 {
+	if len(syncResp.Results) != 10 || len(syncResp.Changes) != 10 || syncResp.Cursor == 0 {
 		t.Fatalf("sync response = %+v", syncResp)
 	}
 	for _, r := range syncResp.Results {
@@ -141,6 +144,10 @@ func TestEndToEnd(t *testing.T) {
 				Today  string                `json:"today"`
 			} `json:"habits"`
 			Heatmap []any `json:"heatmap"`
+			Mood    struct {
+				Last7     float64 `json:"last7"`
+				MoodLinks []any   `json:"moodLinks"`
+			} `json:"mood"`
 		} `json:"analytics"`
 		Insights []coach.Insight        `json:"insights"`
 		AI       struct{ Enabled bool } `json:"ai"`
@@ -150,6 +157,9 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if ins.Today != "2026-12-09" || ins.Analytics.Habits[0].Streak.Current != 8 || ins.Analytics.Habits[0].Today != "pending" || !ins.AI.Enabled {
 		t.Fatalf("insights = %+v", ins)
+	}
+	if ins.Analytics.Mood.Last7 != 5 || ins.Analytics.Mood.MoodLinks == nil {
+		t.Fatalf("mood = %+v", ins.Analytics.Mood)
 	}
 	if len(ins.Insights) == 0 || ins.Insights[0].Kind != "streak_risk" {
 		t.Fatalf("expected streak risk first: %+v", ins.Insights)
@@ -209,9 +219,10 @@ func TestEndToEnd(t *testing.T) {
 	var export struct {
 		Habits  []any `json:"habits"`
 		Entries []any `json:"entries"`
+		Moods   []any `json:"moods"`
 	}
-	if code := h.do("GET", "/v1/export", nil, &export); code != http.StatusOK || len(export.Habits) != 1 || len(export.Entries) != 8 {
-		t.Fatalf("export = %d %d %d", code, len(export.Habits), len(export.Entries))
+	if code := h.do("GET", "/v1/export", nil, &export); code != http.StatusOK || len(export.Habits) != 1 || len(export.Entries) != 8 || len(export.Moods) != 1 {
+		t.Fatalf("export = %d %d %d %d", code, len(export.Habits), len(export.Entries), len(export.Moods))
 	}
 
 	// Push is not configured in this harness.
@@ -225,6 +236,15 @@ func TestEndToEnd(t *testing.T) {
 	var next auth.Session
 	if code := h.do("POST", "/v1/auth/refresh", map[string]string{"refreshToken": sess.RefreshToken}, &next); code != http.StatusOK || next.AccessToken == "" {
 		t.Fatalf("refresh = %d", code)
+	}
+	pair := map[string]string{"refreshToken": next.RefreshToken, "nextToken": strings.Repeat("n", 42) + "A"}
+	for range 2 { // the second one stands for a retry after a lost answer
+		if code := h.do("POST", "/v1/auth/refresh", pair, &next); code != http.StatusOK || next.RefreshToken != pair["nextToken"] {
+			t.Fatalf("refresh to a chosen token = %d %s", code, next.RefreshToken)
+		}
+	}
+	if code := h.do("POST", "/v1/auth/refresh", map[string]string{"refreshToken": next.RefreshToken, "nextToken": "guessable"}, nil); code != http.StatusBadRequest {
+		t.Fatalf("refresh to a weak token = %d", code)
 	}
 	if code := h.do("POST", "/v1/auth/refresh", map[string]string{"refreshToken": sess.RefreshToken}, nil); code != http.StatusUnauthorized {
 		t.Fatalf("replayed refresh = %d", code)

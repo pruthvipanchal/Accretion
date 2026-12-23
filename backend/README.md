@@ -37,11 +37,11 @@ Set `ACCRETION_REDIS_ADDR` to share rate limits and job locks across replicas. W
 
 | Package | What it does |
 |---|---|
-| `domain` | Schedules, day status, streaks, strength, XP, achievements, analytics. Generates `spec/fixtures/engine.json`. |
+| `domain` | Schedules, day status, streaks, strength, XP, achievements, mood, analytics. Generates `spec/fixtures/engine.json`. |
 | `syncsvc` | Validates mutations and runs push/pull rounds. |
 | `store` | Persistence port, `memstore`, `postgres`, and the shared `storetest` conformance suite. |
 | `auth` | HS256 tokens, PBKDF2-SHA256 passwords, rotating refresh tokens. |
-| `coach` | Rule-based insights; Claude-written reviews and suggestions. |
+| `coach` | Rule-based insights; Claude-written reviews and suggestions. Generates `spec/fixtures/coach.json`. |
 | `push` | Web Push encryption (RFC 8291) and VAPID (RFC 8292). |
 | `reminders` | Minute-by-minute reminder dispatch with a distributed lock and an idempotency log. |
 | `coord` | Rate limiting and locks, Redis or in-process. |

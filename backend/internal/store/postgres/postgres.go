@@ -189,6 +189,16 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash []byte, next sto
 	}
 	if revoked.Valid {
 		if replaced.Valid {
+			err := tx.QueryRowContext(ctx, `SELECT id::text, expires_at FROM refresh_tokens
+				WHERE id = $1::uuid AND token_hash = $2 AND revoked_at IS NULL AND expires_at > $3`,
+				replaced.String, next.Hash, now).Scan(&next.ID, &next.ExpiresAt)
+			if err == nil {
+				next.UserID, next.FamilyID = userID, family
+				return next, nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return store.RefreshToken{}, err
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE refresh_tokens SET revoked_at = $2 WHERE family_id = $1::uuid AND revoked_at IS NULL`, family, now); err != nil {
 				return store.RefreshToken{}, err
 			}
@@ -206,10 +216,14 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash []byte, next sto
 	if _, err := tx.ExecContext(ctx, `UPDATE refresh_tokens SET revoked_at = $2, replaced_by = $3::uuid WHERE id = $1::uuid`, id, now, next.ID); err != nil {
 		return store.RefreshToken{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO refresh_tokens (id, user_id, family_id, token_hash, expires_at, user_agent, created_at)
-		VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7)`,
-		next.ID, next.UserID, next.FamilyID, next.Hash, next.ExpiresAt, next.UserAgent, next.CreatedAt); err != nil {
+	res, err := tx.ExecContext(ctx, `INSERT INTO refresh_tokens (id, user_id, family_id, token_hash, expires_at, user_agent, created_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7) ON CONFLICT (token_hash) DO NOTHING`,
+		next.ID, next.UserID, next.FamilyID, next.Hash, next.ExpiresAt, next.UserAgent, next.CreatedAt)
+	if err != nil {
 		return store.RefreshToken{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.RefreshToken{}, store.ErrTokenInactive // that token exists already
 	}
 	return next, tx.Commit()
 }
@@ -238,6 +252,8 @@ func tableFor(e store.Entity) (string, error) {
 		return "habits", nil
 	case store.EntityEntry:
 		return "entries", nil
+	case store.EntityMood:
+		return "moods", nil
 	}
 	return "", fmt.Errorf("unknown entity %q", e)
 }
@@ -323,6 +339,16 @@ func (s *Store) write(ctx context.Context, tx *sql.Tx, userID string, m store.Mu
 				habit_id = COALESCE(EXCLUDED.habit_id, entries.habit_id),
 				day = COALESCE(EXCLUDED.day, entries.day)
 			RETURNING seq`, m.ID, userID, habitID, day, m.HLC, deleted, data).Scan(&seq)
+	case store.EntityMood:
+		var day any
+		if !deleted {
+			day = m.Day.String()
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO moods (id, user_id, day, hlc, deleted, seq, data, updated_at)
+			VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, nextval('sync_seq'), $6::jsonb, now())
+			ON CONFLICT (id) DO UPDATE SET hlc = EXCLUDED.hlc, deleted = EXCLUDED.deleted, seq = EXCLUDED.seq,
+				data = EXCLUDED.data, updated_at = now(), day = COALESCE(EXCLUDED.day, moods.day)
+			RETURNING seq`, m.ID, userID, day, m.HLC, deleted, data).Scan(&seq)
 	default:
 		return 0, fmt.Errorf("unknown entity %q", m.Entity)
 	}
@@ -334,6 +360,8 @@ func (s *Store) ChangesSince(ctx context.Context, userID string, cursor int64, l
 			SELECT 'habit' AS entity, id::text AS id, deleted, hlc, seq, data::text AS data FROM habits WHERE user_id = $1::uuid AND seq > $2
 			UNION ALL
 			SELECT 'entry', id::text, deleted, hlc, seq, data::text FROM entries WHERE user_id = $1::uuid AND seq > $2
+			UNION ALL
+			SELECT 'mood', id::text, deleted, hlc, seq, data::text FROM moods WHERE user_id = $1::uuid AND seq > $2
 		) c ORDER BY seq LIMIT $3`, userID, cursor, limit+1)
 	if err != nil {
 		return nil, cursor, false, err
@@ -368,85 +396,60 @@ func (s *Store) ChangesSince(ctx context.Context, userID string, cursor int64, l
 	return out, cursor, more, nil
 }
 
-func (s *Store) Snapshot(ctx context.Context, userID string) ([]domain.Habit, []domain.Entry, int64, error) {
+func (s *Store) Snapshot(ctx context.Context, userID string) (store.Snapshot, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
-		return nil, nil, 0, err
+		return store.Snapshot{}, err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	var maxSeq int64
+	var out store.Snapshot
 	if err := tx.QueryRowContext(ctx, `SELECT GREATEST(
 			(SELECT COALESCE(max(seq), 0) FROM habits WHERE user_id = $1::uuid),
-			(SELECT COALESCE(max(seq), 0) FROM entries WHERE user_id = $1::uuid))`, userID).Scan(&maxSeq); err != nil {
-		return nil, nil, 0, err
+			(SELECT COALESCE(max(seq), 0) FROM entries WHERE user_id = $1::uuid),
+			(SELECT COALESCE(max(seq), 0) FROM moods WHERE user_id = $1::uuid))`, userID).Scan(&out.Seq); err != nil {
+		return store.Snapshot{}, err
 	}
-	var habits []domain.Habit
-	if err := queryJSON(ctx, tx, `SELECT data::text FROM habits WHERE user_id = $1::uuid AND NOT deleted ORDER BY (data->>'sortOrder')::float8, id`, userID, func(b []byte) error {
-		var h domain.Habit
-		if err := json.Unmarshal(b, &h); err != nil {
-			return err
-		}
-		habits = append(habits, h)
-		return nil
-	}); err != nil {
-		return nil, nil, 0, err
+	if out.Habits, err = queryDocs[domain.Habit](ctx, tx, `SELECT data::text FROM habits WHERE user_id = $1::uuid AND NOT deleted ORDER BY (data->>'sortOrder')::float8, id`, userID); err != nil {
+		return store.Snapshot{}, err
 	}
-	var entries []domain.Entry
-	if err := queryJSON(ctx, tx, `SELECT data::text FROM entries WHERE user_id = $1::uuid AND NOT deleted ORDER BY day, id`, userID, func(b []byte) error {
-		var e domain.Entry
-		if err := json.Unmarshal(b, &e); err != nil {
-			return err
-		}
-		entries = append(entries, e)
-		return nil
-	}); err != nil {
-		return nil, nil, 0, err
+	if out.Entries, err = queryDocs[domain.Entry](ctx, tx, `SELECT data::text FROM entries WHERE user_id = $1::uuid AND NOT deleted ORDER BY day, id`, userID); err != nil {
+		return store.Snapshot{}, err
 	}
-	return habits, entries, maxSeq, tx.Commit()
+	if out.Moods, err = queryDocs[domain.Mood](ctx, tx, `SELECT data::text FROM moods WHERE user_id = $1::uuid AND NOT deleted ORDER BY day, id`, userID); err != nil {
+		return store.Snapshot{}, err
+	}
+	return out, tx.Commit()
 }
 
 type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-func queryJSON(ctx context.Context, q querier, query string, arg any, each func([]byte) error) error {
-	rows, err := q.QueryContext(ctx, query, arg)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return err
-		}
-		if err := each([]byte(s)); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
-}
-
-func (s *Store) EntriesOn(ctx context.Context, userID, habitID string, day domain.Date) ([]domain.Entry, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT data::text FROM entries
-		WHERE user_id = $1::uuid AND habit_id = $2::uuid AND day = $3::date AND NOT deleted ORDER BY id`, userID, habitID, day.String())
+// queryDocs decodes one JSON document per row.
+func queryDocs[T any](ctx context.Context, q querier, query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []domain.Entry
+	var out []T
 	for rows.Next() {
-		var b string
-		if err := rows.Scan(&b); err != nil {
+		var s string
+		if err := rows.Scan(&s); err != nil {
 			return nil, err
 		}
-		var e domain.Entry
-		if err := json.Unmarshal([]byte(b), &e); err != nil {
+		var doc T
+		if err := json.Unmarshal([]byte(s), &doc); err != nil {
 			return nil, err
 		}
-		out = append(out, e)
+		out = append(out, doc)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) EntriesOn(ctx context.Context, userID, habitID string, day domain.Date) ([]domain.Entry, error) {
+	return queryDocs[domain.Entry](ctx, s.db, `SELECT data::text FROM entries
+		WHERE user_id = $1::uuid AND habit_id = $2::uuid AND day = $3::date AND NOT deleted ORDER BY id`, userID, habitID, day.String())
 }
 
 func (s *Store) SavePushSubscription(ctx context.Context, sub store.PushSubscription) error {

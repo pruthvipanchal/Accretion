@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ const (
 	user  = "aaaaaaaa-0000-4000-8000-000000000001"
 	habit = "bbbbbbbb-0000-4000-8000-000000000001"
 	entry = "cccccccc-0000-4000-8000-000000000001"
+	mood  = "dddddddd-0000-4000-8000-000000000001"
 )
 
 func hlc(t time.Time, c int, node string) string {
@@ -152,8 +154,44 @@ func TestDeleteWinsOverLateUpsert(t *testing.T) {
 	if resp.Results[0].Status != store.StatusApplied || resp.Results[1].Status != store.StatusStale {
 		t.Fatalf("results = %+v", resp.Results)
 	}
-	_, entries, _, _ := svc.Store.Snapshot(ctx, user)
-	if len(entries) != 0 {
-		t.Fatalf("entry resurrected: %+v", entries)
+	snap, _ := svc.Store.Snapshot(ctx, user)
+	if len(snap.Entries) != 0 {
+		t.Fatalf("entry resurrected: %+v", snap.Entries)
+	}
+}
+
+func TestMoodSync(t *testing.T) {
+	svc, now := setup(t)
+	ctx := context.Background()
+	doc := func(over map[string]any) json.RawMessage {
+		m := map[string]any{"id": mood, "date": "2026-12-09", "mood": 4}
+		for k, v := range over {
+			m[k] = v
+		}
+		return raw(m)
+	}
+	resp, err := svc.Sync(ctx, user, Request{Mutations: []Mutation{
+		{Entity: store.EntityMood, ID: mood, Op: store.OpUpsert, HLC: hlc(now, 0, "x"), Data: doc(map[string]any{"mood": 0})},
+		{Entity: store.EntityMood, ID: mood, Op: store.OpUpsert, HLC: hlc(now, 1, "x"), Data: doc(map[string]any{"mood": 6})},
+		{Entity: store.EntityMood, ID: mood, Op: store.OpUpsert, HLC: hlc(now, 2, "x"), Data: doc(map[string]any{"energy": 9})},
+		{Entity: store.EntityMood, ID: mood, Op: store.OpUpsert, HLC: hlc(now, 3, "x"), Data: doc(map[string]any{"date": "2027-01-30"})},
+		{Entity: store.EntityMood, ID: entry, Op: store.OpUpsert, HLC: hlc(now, 4, "x"), Data: doc(nil)},
+		{Entity: store.EntityMood, ID: mood, Op: store.OpUpsert, HLC: hlc(now, 5, "x"), Data: doc(map[string]any{"energy": 2, "note": "  long day  ", "extra": true})},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"invalid_mood", "invalid_mood", "invalid_mood", "invalid_mood", "id_mismatch", ""} {
+		if got := resp.Results[i]; !strings.HasPrefix(got.Error, want) || (want == "") != (got.Status == store.StatusApplied) {
+			t.Errorf("mutation %d = %+v, want %q", i, got, want)
+		}
+	}
+	// The server stores the canonical document: trimmed, and without fields it doesn't know.
+	if len(resp.Changes) != 1 || string(resp.Changes[0].Data) != `{"id":"`+mood+`","date":"2026-12-09","mood":4,"energy":2,"note":"long day"}` {
+		t.Fatalf("changes = %+v", resp.Changes)
+	}
+	resp, err = svc.Sync(ctx, user, Request{Cursor: resp.Cursor, Mutations: []Mutation{{Entity: store.EntityMood, ID: mood, Op: store.OpDelete, HLC: hlc(now, 6, "x")}}})
+	if err != nil || resp.Results[0].Status != store.StatusApplied || len(resp.Changes) != 1 || !resp.Changes[0].Deleted {
+		t.Fatalf("delete = %+v %v", resp, err)
 	}
 }

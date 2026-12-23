@@ -27,6 +27,12 @@ var WeekdayNames = [7]string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursd
 
 func pct(x float64) int { return int(math.Round(x * 100)) }
 
+func round1(x float64) float64 { return math.Round(x*10) / 10 }
+
+// rating renders a 1-5 average. It rounds before formatting because Go and
+// JavaScript format exact ties such as 3.25 differently.
+func rating(x float64) string { return fmt.Sprintf("%.1f", round1(x)) }
+
 // FormatHour renders 0-23 as "7 AM" / "9 PM".
 func FormatHour(h int) string {
 	switch {
@@ -55,7 +61,11 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 	add := func(in Insight) { out = append(out, in) }
 
 	active := make([]domain.HabitStats, 0, len(an.Habits))
+	// Limits need their own words: a good "Coffee" day is one without too much
+	// of it, so "days with Coffee" would say the opposite.
+	limit := map[string]bool{}
 	for _, h := range an.Habits {
+		limit[h.ID] = h.Kind == domain.KindQuit
 		if !h.Archived {
 			active = append(active, h)
 		}
@@ -98,7 +108,7 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 			}
 			add(Insight{ID: "period-" + h.ID, Kind: "period_risk", Icon: "⏳", HabitID: h.ID, Priority: 85,
 				Title: fmt.Sprintf("%s needs %d more %s", h.Name, need, unit),
-				Body:  fmt.Sprintf("%d of %d done with %d day(s) left. Block the time now so the goal doesn't slip.", p.Hits, p.Required, left)})
+				Body:  fmt.Sprintf("%d of %d done with %d day%s left. Block the time now so the goal doesn't slip.", p.Hits, p.Required, left, plural(left))})
 		}
 	}
 
@@ -128,19 +138,59 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 	// Habits that move together (or against each other).
 	pos, neg := 0, 0
 	for _, c := range an.Correlations {
+		limits := limit[c.A] || limit[c.B]
 		switch {
 		case c.Phi >= 0.4 && pos == 0:
 			pos++
+			body := fmt.Sprintf("On days you complete %s, you complete %s %d%% of the time, versus %d%% when you don't. Stack them: do %s right after %s.",
+				c.NameA, c.NameB, pct(c.BGivenA), pct(c.BGivenNotA), c.NameB, c.NameA)
+			if limits {
+				body = fmt.Sprintf("On days %s is on track, so is %s %d%% of the time, versus %d%% on other days. Protect one and the other may come easier.",
+					c.NameA, c.NameB, pct(c.BGivenA), pct(c.BGivenNotA))
+			}
 			add(Insight{ID: "pair-" + c.A + "-" + c.B, Kind: "pair", Icon: "🔗", HabitID: c.B, Priority: 55,
-				Title: c.NameA + " and " + c.NameB + " rise together",
-				Body: fmt.Sprintf("On days you complete %s, you complete %s %d%% of the time, versus %d%% when you don't. Stack them: do %s right after %s.",
-					c.NameA, c.NameB, pct(c.BGivenA), pct(c.BGivenNotA), c.NameB, c.NameA)})
+				Title: c.NameA + " and " + c.NameB + " rise together", Body: body})
 		case c.Phi <= -0.4 && neg == 0:
 			neg++
+			body := fmt.Sprintf("When %s gets done, %s happens only %d%% of the time, versus %d%% otherwise. Try giving them different times of day.",
+				c.NameA, c.NameB, pct(c.BGivenA), pct(c.BGivenNotA))
+			if limits {
+				body = fmt.Sprintf("On days %s is on track, %s is only %d%% of the time, versus %d%% on other days. Try easing one of them for a week.",
+					c.NameA, c.NameB, pct(c.BGivenA), pct(c.BGivenNotA))
+			}
 			add(Insight{ID: "clash-" + c.A + "-" + c.B, Kind: "clash", Icon: "⚖️", HabitID: c.B, Priority: 50,
-				Title: c.NameA + " and " + c.NameB + " may be competing",
-				Body: fmt.Sprintf("When %s gets done, %s happens only %d%% of the time, versus %d%% otherwise. Try giving them different times of day.",
-					c.NameA, c.NameB, pct(c.BGivenA), pct(c.BGivenNotA))})
+				Title: c.NameA + " and " + c.NameB + " may be competing", Body: body})
+		}
+	}
+
+	// How the days feel. A link between mood and a habit is a pattern in the
+	// user's own ratings, so the text never claims a cause.
+	mood := an.Mood
+	if mood.Last7Days >= 3 && mood.Before7Days >= 7 && mood.Before7-mood.Last7 >= 0.7 {
+		// Outranks every streak nudge: a rough week is no time for pressure.
+		add(Insight{ID: "mood-low", Kind: "mood_low", Icon: "🫂", Priority: 96,
+			Title: "Go easy on yourself this week",
+			Body:  fmt.Sprintf("Your mood has averaged %s over the last 7 days, down from %s. Two-minute versions count, rest days protect your streaks, and talking to someone you trust can help.", rating(mood.Last7), rating(mood.Before7))})
+	}
+	up, down := 0, 0
+	for _, l := range mood.MoodLinks {
+		switch {
+		case l.Lift > 0 && up == 0:
+			up++
+			title, otherwise := l.Name+" goes with better days", "without it"
+			if limit[l.HabitID] {
+				title, otherwise = "Better days when "+l.Name+" is on track", "on days it slips"
+			}
+			add(Insight{ID: "mood-up-" + l.HabitID, Kind: "mood_up", Icon: "💛", HabitID: l.HabitID, Priority: 58, Title: title,
+				Body: fmt.Sprintf("You rate those days %s out of 5 on average, versus %s %s. That's a pattern, not proof, but a good reason to protect it.", rating(l.DoneAvg), rating(l.MissedAvg), otherwise)})
+		case l.Lift < 0 && down == 0:
+			down++
+			title, otherwise, advice := l.Name+" goes with harder days", "without it", "A smaller version or another time of day may feel better."
+			if limit[l.HabitID] {
+				title, otherwise, advice = "Harder days when "+l.Name+" is on track", "on days it slips", "Cutting back in smaller steps may feel better."
+			}
+			add(Insight{ID: "mood-down-" + l.HabitID, Kind: "mood_down", Icon: "🌧️", HabitID: l.HabitID, Priority: 48, Title: title,
+				Body: fmt.Sprintf("You rate those days %s out of 5 on average, versus %s %s. %s", rating(l.DoneAvg), rating(l.MissedAvg), otherwise, advice)})
 		}
 	}
 
@@ -172,9 +222,11 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 	// Struggling habits.
 	for _, h := range active {
 		if h.AgeDays >= 21 && h.Rate30 >= 0 && h.Rate30 < 0.4 && h.Strength < 0.35 {
-			add(Insight{ID: "shrink-" + h.ID, Kind: "struggling", Icon: "🪶", HabitID: h.ID, Priority: 35,
-				Title: h.Name + " needs a smaller start",
-				Body:  fmt.Sprintf("%d%% this month. Shrink the target or the schedule until it feels almost too easy — consistency compounds, intensity doesn't.", pct(h.Rate30))})
+			title, body := h.Name+" needs a smaller start", "%d%% this month. Shrink the target or the schedule until it feels almost too easy — consistency compounds, intensity doesn't."
+			if limit[h.ID] {
+				title, body = h.Name+" needs a gentler limit", "On track %d%% of days this month. Set a limit you can keep most days, then tighten it a little at a time."
+			}
+			add(Insight{ID: "shrink-" + h.ID, Kind: "struggling", Icon: "🪶", HabitID: h.ID, Priority: 35, Title: title, Body: fmt.Sprintf(body, pct(h.Rate30))})
 		}
 	}
 
@@ -194,10 +246,11 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 			Body:  fmt.Sprintf("%s. You're at %d of %d.", best.Description, best.Progress, best.Goal)})
 	}
 
-	// Strongest habit, as an anchor for stacking.
+	// Strongest habit, as an anchor for stacking. It has to be something you
+	// do: nothing can follow a thing you avoid.
 	var strongest *domain.HabitStats
 	for i, h := range active {
-		if h.Strength >= 0.8 && (strongest == nil || h.Strength > strongest.Strength) {
+		if h.Strength >= 0.8 && !limit[h.ID] && (strongest == nil || h.Strength > strongest.Strength) {
 			strongest = &active[i]
 		}
 	}
@@ -205,6 +258,18 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 		add(Insight{ID: "anchor-" + strongest.ID, Kind: "anchor", Icon: "⚓", HabitID: strongest.ID, Priority: 20,
 			Title: strongest.Name + " is becoming automatic",
 			Body:  fmt.Sprintf("Strength %d%%. It's a great anchor: stack a new habit right after it.", pct(strongest.Strength))})
+	}
+
+	// Mood check-ins are easy to miss, so point them out once there is enough
+	// history for them to be useful.
+	oldest := 0
+	for _, h := range active {
+		oldest = max(oldest, h.AgeDays)
+	}
+	if mood.Last30Days == 0 && oldest >= 14 {
+		add(Insight{ID: "mood-start", Kind: "mood_start", Icon: "🙂", Priority: 15,
+			Title: "Which habits go with your good days?",
+			Body:  "Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days."})
 	}
 
 	// A gentle default so active users always see something useful.

@@ -90,16 +90,23 @@ type tokenRequest struct {
 	RefreshToken string `json:"refreshToken"`
 }
 
+type refreshRequest struct {
+	RefreshToken string `json:"refreshToken"`
+	NextToken    string `json:"nextToken"` // optional, see auth.Service.Refresh
+}
+
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 	if !s.authLimit(w, r) {
 		return
 	}
-	var req tokenRequest
+	var req refreshRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
-	sess, err := s.Auth.Refresh(r.Context(), req.RefreshToken, r.UserAgent())
+	sess, err := s.Auth.Refresh(r.Context(), req.RefreshToken, req.NextToken, r.UserAgent())
 	switch {
+	case errors.Is(err, auth.ErrInvalidNextToken):
+		writeError(w, http.StatusBadRequest, "invalid_next_token", err.Error())
 	case errors.Is(err, auth.ErrSessionExpired):
 		writeError(w, http.StatusUnauthorized, "session_expired", err.Error())
 	case err != nil:
@@ -227,7 +234,16 @@ type userData struct {
 	user    store.User
 	habits  []domain.Habit
 	entries []domain.Entry
+	moods   []domain.Mood
 	today   domain.Date
+}
+
+func (d userData) analytics() domain.Analytics {
+	return domain.ComputeAnalytics(d.habits, d.entries, d.moods, d.today, d.user.WeekStart)
+}
+
+func (d userData) profile() domain.Profile {
+	return domain.ComputeProfile(d.habits, d.entries, d.today, d.user.WeekStart)
 }
 
 func (s *Server) load(w http.ResponseWriter, r *http.Request, userID string) (userData, bool) {
@@ -236,12 +252,12 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request, userID string) (us
 		s.internal(w, r, err)
 		return userData{}, false
 	}
-	habits, entries, _, err := s.Store.Snapshot(r.Context(), userID)
+	snap, err := s.Store.Snapshot(r.Context(), userID)
 	if err != nil {
 		s.internal(w, r, err)
 		return userData{}, false
 	}
-	return userData{user: u, habits: habits, entries: entries, today: s.today(r, u)}, true
+	return userData{user: u, habits: snap.Habits, entries: snap.Entries, moods: snap.Moods, today: s.today(r, u)}, true
 }
 
 func (s *Server) insights(w http.ResponseWriter, r *http.Request, userID string) {
@@ -249,9 +265,8 @@ func (s *Server) insights(w http.ResponseWriter, r *http.Request, userID string)
 	if !ok {
 		return
 	}
-	an := domain.ComputeAnalytics(d.habits, d.entries, d.today, d.user.WeekStart)
-	profile := domain.ComputeProfile(d.habits, d.entries, d.today, d.user.WeekStart)
-	insights := coach.Rules(an, profile)
+	an := d.analytics()
+	insights := coach.Rules(an, d.profile())
 	if an.Heatmap == nil {
 		an.Heatmap = []domain.HeatCell{}
 	}
@@ -274,7 +289,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, userID string) 
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"today": d.today, "profile": domain.ComputeProfile(d.habits, d.entries, d.today, d.user.WeekStart)})
+	writeJSON(w, http.StatusOK, map[string]any{"today": d.today, "profile": d.profile()})
 }
 
 func (s *Server) export(w http.ResponseWriter, r *http.Request, userID string) {
@@ -288,6 +303,9 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, userID string) {
 	if d.entries == nil {
 		d.entries = []domain.Entry{}
 	}
+	if d.moods == nil {
+		d.moods = []domain.Mood{}
+	}
 	w.Header().Set("Content-Disposition", `attachment; filename="accretion-export-`+d.today.String()+`.json"`)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"format":     "accretion-export/v1",
@@ -295,6 +313,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, userID string) {
 		"user":       d.user,
 		"habits":     d.habits,
 		"entries":    d.entries,
+		"moods":      d.moods,
 	})
 }
 
@@ -342,9 +361,7 @@ func (s *Server) coachReview(w http.ResponseWriter, r *http.Request, userID stri
 	if !s.aiLimit(w, r, userID) {
 		return
 	}
-	an := domain.ComputeAnalytics(d.habits, d.entries, d.today, d.user.WeekStart)
-	profile := domain.ComputeProfile(d.habits, d.entries, d.today, d.user.WeekStart)
-	text, err := s.Coach.WeeklyReview(r.Context(), d.user.DisplayName, d.habits, d.entries, an, profile, d.today)
+	text, err := s.Coach.WeeklyReview(r.Context(), d.user.DisplayName, d.habits, d.entries, d.analytics(), d.profile(), d.today)
 	if err != nil {
 		s.log().Warn("weekly review failed", "err", err)
 		writeError(w, http.StatusBadGateway, "ai_failed", "the coach could not write a review right now")

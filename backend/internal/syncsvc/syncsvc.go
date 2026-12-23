@@ -165,7 +165,7 @@ func (s *Service) prepare(m Mutation, now time.Time) (store.Mutation, error) {
 	}
 	switch m.Op {
 	case store.OpDelete:
-		if m.Entity != store.EntityHabit && m.Entity != store.EntityEntry {
+		if !m.Entity.Known() {
 			return out, errors.New("invalid_entity")
 		}
 		return out, nil
@@ -216,6 +216,26 @@ func (s *Service) prepare(m Mutation, now time.Time) (store.Mutation, error) {
 			return out, err
 		}
 		out.Data, out.HabitID, out.Day = b, e.HabitID, e.Date
+	case store.EntityMood:
+		var md domain.Mood
+		if err := dec.Decode(&md); err != nil {
+			return out, fmt.Errorf("invalid_data: %v", err)
+		}
+		md.Normalize()
+		if md.ID != out.ID {
+			return out, errors.New("id_mismatch")
+		}
+		if err := md.Validate(); err != nil {
+			return out, fmt.Errorf("invalid_mood: %v", err)
+		}
+		if md.Date > domain.DateOf(now, time.UTC)+1 {
+			return out, errors.New("invalid_mood: date is in the future")
+		}
+		b, err := json.Marshal(md)
+		if err != nil {
+			return out, err
+		}
+		out.Data, out.Day = b, md.Date
 	default:
 		return out, errors.New("invalid_entity")
 	}
