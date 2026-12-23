@@ -12,10 +12,20 @@ coverage.*
 node_modules/
 /web/dist/
 /web/dist-demo/
+/web/dist-android/
 /web/dev-dist/
 *.tsbuildinfo
 
+# Android
+/android/**/build/
+/android/**/.gradle/
+/android/**/.kotlin/
+/android/local.properties
+
 # Secrets
+/android/signing.properties
+*.jks
+*.keystore
 .env
 .env.*
 !.env.example

@@ -5,6 +5,7 @@ import { useEndedSession, useSyncState, useUser } from '../hooks/useData'
 import { plural } from '../lib/format'
 import { navigate } from '../lib/router'
 import { openSheet } from '../lib/ui'
+import { readAddress, serverAddress, setServerAddress } from '../sync/address'
 import { ApiError, login, logout, register } from '../sync/api'
 import { sync } from '../sync/engine'
 
@@ -18,6 +19,7 @@ export function Account() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
+  const [server, setServer] = useState(() => (__ANDROID__ ? serverAddress() : ''))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -46,6 +48,11 @@ export function Account() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (__ANDROID__) {
+      const address = readAddress(server)
+      if (!address) return setError('That isn’t a server’s address. It looks like https://habits.example.com')
+      setServerAddress(address)
+    }
     setBusy(true)
     setError(null)
     try {
@@ -55,7 +62,8 @@ export function Account() {
       void sync.syncNow()
       navigate('/', { replace: true })
     } catch (err) {
-      if (err instanceof ApiError) setError(err.status === 0 ? 'You are offline. Connect to sign in; your habits are safe on this device meanwhile.' : err.message)
+      if (err instanceof ApiError && err.status === 0) setError(__ANDROID__ ? 'No answer from that server. Check the address and your connection; your habits are safe on this phone meanwhile.' : 'You are offline. Connect to sign in; your habits are safe on this device meanwhile.')
+      else if (err instanceof ApiError) setError(err.message)
       else setError('Something went wrong. Try again.')
     } finally {
       setBusy(false)
@@ -94,6 +102,13 @@ export function Account() {
         </div>
       )}
       <form onSubmit={submit}>
+        {__ANDROID__ ? (
+          <label className="field">
+            <span>Your Accretion server</span>
+            <input className="input" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://habits.example.com" value={server} onChange={(e) => setServer(e.target.value)} required />
+            <small>The app works without one. A server keeps a copy, and brings in your habits from the browser.</small>
+          </label>
+        ) : null}
         {mode === 'signup' ? (
           <label className="field">
             <span>Name</span>

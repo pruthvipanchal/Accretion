@@ -66,7 +66,7 @@ function scheduleOf(f: Form): Schedule {
 
 const numberOf = (s: string) => (s.trim() ? Number(s.replace(',', '.')) : Number.NaN)
 
-const REMINDER_NOTE = 'Turn reminders on in Me to get them as notifications.'
+const REMINDER_NOTE = __ANDROID__ ? 'They come on this phone, and on your watch.' : 'Turn reminders on in Me to get them as notifications.'
 
 /** What the form says, as the fields of a habit. Empty ones are left out. */
 function draftOf(f: Form): Draft {

@@ -15,7 +15,7 @@ export default defineConfig({
   root: 'demo',
   base: './',
   publicDir: false,
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __DEMO__: true },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __DEMO__: true, __ANDROID__: false },
   plugins: [react(), classicScript],
   build: {
     outDir: '../dist-demo',

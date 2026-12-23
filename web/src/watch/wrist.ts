@@ -239,8 +239,7 @@ export function step(w: Wrist, input: Input, scene: Scene): Step {
   if (w.timer?.since !== undefined && timeIsUp(w.timer, now)) {
     // Time is up: show it, unless a number is just being set somewhere else.
     // Whatever was pressed in that same moment gives way.
-    const busy = w.at !== w.timer.habit && (w.options || w.value !== undefined)
-    return finish(busy ? w : { ...still(w), at: w.timer.habit }, scene)
+    return finish(w.options || w.value !== undefined ? w : { ...still(w), at: w.timer.habit }, scene)
   }
   if (typeof input === 'object') {
     if ('turn' in input) return input.turn ? turn(w, input.turn, scene) : quiet(w)

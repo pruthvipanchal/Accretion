@@ -95,14 +95,14 @@ export interface LogItem extends Act {
 
 export interface Log {
   v: number
-  /** Made up when the app is installed, so a reinstalled watch starts afresh. */
+  /** "watch-" or "phone-" and something made up when the app is installed, so a reinstalled one starts afresh. */
   device: string
   items: LogItem[]
 }
 
-/** The check-ins a plan doesn't include yet, oldest first. */
-export function unread(logs: readonly Log[], seen: Readonly<Record<string, number>>): LogItem[] {
-  return logs.flatMap((l) => l.items.filter((i) => i.n > (seen[l.device] ?? 0))).sort((a, b) => a.at - b.at || a.n - b.n)
+/** The check-ins a plan doesn't include yet, oldest first, and where each was made. */
+export function unread(logs: readonly Log[], seen: Readonly<Record<string, number>>): Array<LogItem & { device: string }> {
+  return logs.flatMap(({ device, items }) => items.filter((i) => i.n > (seen[device] ?? 0)).map((i) => ({ ...i, device }))).sort((a, b) => a.at - b.at || a.n - b.n)
 }
 
 /** What an act does to a day. The phone's database does the same in db/repo.ts. */

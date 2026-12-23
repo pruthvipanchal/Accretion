@@ -8,7 +8,7 @@ import { type Memory, hear, logOf, moment, newMemory, write } from '../../src/wa
 import type { Log, Plan } from '../../src/watch/protocol'
 import { COUNT, type Feel, type Input, type Scene, type Wrist, openWrist, step } from '../../src/watch/wrist'
 
-const DEVICE = 'sample-watch'
+const DEVICE = 'watch-sample'
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 
 /** A tick, a check-in and a finished habit, as a wrist (or a phone) can feel them. */

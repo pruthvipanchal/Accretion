@@ -1,12 +1,14 @@
 // Light, dark, or whatever the device uses. Kept in localStorage rather than
 // the database so public/theme.js can read it before the first paint.
 import { useSyncExternalStore } from 'react'
+import { android } from '../native/android'
 
 export type Theme = 'auto' | 'light' | 'dark'
 
 const KEY = 'accretion:theme'
 const PAGE = { light: '#ffffff', dark: '#000000' }
 const listeners = new Set<() => void>()
+const dark = () => window.matchMedia('(prefers-color-scheme: dark)')
 
 function read(): Theme {
   const mode = document.documentElement.dataset.mode
@@ -29,6 +31,7 @@ export function setTheme(theme: Theme): void {
 /** Matches the browser's own bars to the page. index.html has one tag per scheme. */
 export function paintBrowser(): void {
   const theme = read()
+  android?.bars(theme === 'auto' ? dark().matches : theme === 'dark')
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
     const own = meta.media.includes('light') ? 'light' : 'dark'
     meta.content = PAGE[theme === 'auto' ? own : theme]

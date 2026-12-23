@@ -3,7 +3,7 @@
 import { db, getKV, setKV } from '../db/db'
 import { together } from '../db/repo'
 import { type Day, parseDay } from '../engine/date'
-import { type Log, unread } from './protocol'
+import { type Log, type LogItem, unread } from './protocol'
 
 export const SEEN = 'watch:seen'
 
@@ -15,15 +15,15 @@ function dayOf(date: string): Day | null {
   }
 }
 
-/** Applies what is new in the logs, and returns how many check-ins that was. */
-export async function receive(logs: readonly Log[]): Promise<number> {
+/** Applies what is new in the logs, and returns those check-ins. */
+export async function receive(logs: readonly Log[]): Promise<Array<LogItem & { device: string }>> {
   // Nothing here yet, or signed out: leave them on the watch until there is.
-  if (!(await db.habits.count())) return 0
-  if (!unread(logs, (await getKV<Record<string, number>>(SEEN)) ?? {}).length) return 0
+  if (!(await db.habits.count())) return []
+  if (!unread(logs, (await getKV<Record<string, number>>(SEEN)) ?? {}).length) return []
   return together(async (change) => {
     const seen = { ...(await getKV<Record<string, number>>(SEEN)) }
     const items = unread(logs, seen)
-    let applied = 0
+    const applied: typeof items = []
     for (const i of items) {
       const day = dayOf(i.date)
       const habit = i.habit ? await db.habits.get(i.habit) : undefined
@@ -36,7 +36,7 @@ export async function receive(logs: readonly Log[]): Promise<number> {
       else if (i.do === 'reach') await change.reach(habit, day, i.amount ?? habit.target, at)
       else if (i.do === 'clear') await change.clear(habit, day)
       else if (i.do === 'rest') await change.rest(habit, day, !!i.amount)
-      applied++
+      applied.push(i)
     }
     for (const l of logs) for (const i of l.items) seen[l.device] = Math.max(seen[l.device] ?? 0, i.n)
     await setKV(SEEN, seen)

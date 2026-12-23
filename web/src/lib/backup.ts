@@ -6,6 +6,7 @@ import { type Day, formatDay } from '../engine/date'
 import { buildLogs, statusOn } from '../engine/evaluate'
 import type { Entry, Habit, Mood } from '../engine/types'
 import { parseEntry, parseHabit, parseMood } from '../engine/validate'
+import { android } from '../native/android'
 
 const FORMAT = 'accretion-export/v1'
 
@@ -137,9 +138,10 @@ export function toCSV(habits: readonly Habit[], entries: readonly Entry[], moods
   return [['date', 'habit', 'value', 'unit', 'status', 'time', 'note', 'mood', 'energy'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
 }
 
-/** Hands a file to the person: the browser's own download. */
-export function download(name: string, type: string, content: string | Blob): void {
-  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }))
+/** Hands a file to the person: the browser's own download, or Android's question where to put it. */
+export function download(name: string, type: string, content: string): void {
+  if (android) return android.save(name, type, content)
+  const url = URL.createObjectURL(new Blob([content], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

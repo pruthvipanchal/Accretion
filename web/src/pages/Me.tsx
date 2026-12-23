@@ -24,7 +24,7 @@ import {
   Watch,
   Zap,
 } from 'lucide-react'
-import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Ring } from '../components/HabitIcon'
 import { DialMark, TopBar } from '../components/Shell'
 import { setKV } from '../db/db'
@@ -38,6 +38,7 @@ import { Link } from '../lib/router'
 import { currentPushSubscription, disablePush, enablePush, pushSupported, sendTestPush, updateSettings } from '../lib/server'
 import { type Theme, setTheme, useTheme } from '../lib/theme'
 import { openSheet, toast } from '../lib/ui'
+import { type Android, android } from '../native/android'
 import { logout } from '../sync/api'
 import { sync } from '../sync/engine'
 
@@ -234,29 +235,9 @@ function Preferences() {
   const user = useUser()
   const theme = useTheme()
   const weekStart = useWeekStart()
-  const [push, setPush] = useState<'unknown' | 'on' | 'off'>('unknown')
-  useEffect(() => {
-    void currentPushSubscription().then((s) => setPush(s ? 'on' : 'off'))
-  }, [])
-  const failed = (e: unknown) => toast(e instanceof Error ? e.message : String(e))
-
   const changeWeekStart = async (ws: number) => {
     await setKV('weekStart', ws)
     if (user) await updateSettings({ weekStart: ws }).catch(() => undefined)
-  }
-  const togglePush = async () => {
-    try {
-      if (push === 'on') {
-        await disablePush()
-        setPush('off')
-      } else {
-        await enablePush()
-        setPush('on')
-        toast('Reminders are on for this device')
-      }
-    } catch (e) {
-      failed(e)
-    }
   }
 
   return (
@@ -293,24 +274,72 @@ function Preferences() {
             <ChevronRight size={20} aria-hidden />
           </Link>
         </li>
-        <Setting
-          icon={Bell}
-          title="Reminders"
-          note={__DEMO__ ? 'Available in the app.' : !pushSupported() ? 'Not supported in this browser. On iPhone, add Accretion to your Home Screen first.' : !user ? 'Sign in to receive reminders.' : 'Set the times on each habit.'}
-        >
-          <button className="btn btn--small" onClick={togglePush} disabled={!user || !pushSupported() || push === 'unknown'}>
-            {push === 'on' ? 'Turn off' : 'Turn on'}
-          </button>
-        </Setting>
-        {push === 'on' ? (
-          <Setting title="Check that reminders arrive">
-            <button className="btn btn--small" onClick={() => sendTestPush().then((r) => toast(r.sent ? 'Test reminder sent' : 'No device received it. Try turning reminders off and on'), failed)}>
-              Send a test
-            </button>
-          </Setting>
-        ) : null}
+        {android ? <OwnReminders android={android} /> : <SentReminders />}
       </ul>
     </section>
+  )
+}
+
+/** The Android app reminds by itself, with or without an account. */
+function OwnReminders({ android }: { android: Android }) {
+  const state = useSyncExternalStore(
+    (changed) => {
+      window.addEventListener('accretion:reminders', changed)
+      return () => window.removeEventListener('accretion:reminders', changed)
+    },
+    () => android.reminders(),
+  )
+  const blocked = state === 'blocked'
+  return (
+    <Setting icon={Bell} title="Reminders" note={blocked ? 'Notifications are off for Accretion in Android’s settings.' : 'Set the times on each habit.'}>
+      <button className="btn btn--small" onClick={() => android.remind(state !== 'on')}>
+        {blocked ? 'Open settings' : state === 'on' ? 'Turn off' : 'Turn on'}
+      </button>
+    </Setting>
+  )
+}
+
+/** A browser can only be reminded by the server. */
+function SentReminders() {
+  const user = useUser()
+  const [push, setPush] = useState<'unknown' | 'on' | 'off'>('unknown')
+  useEffect(() => {
+    void currentPushSubscription().then((s) => setPush(s ? 'on' : 'off'))
+  }, [])
+  const failed = (e: unknown) => toast(e instanceof Error ? e.message : String(e))
+  const togglePush = async () => {
+    try {
+      if (push === 'on') {
+        await disablePush()
+        setPush('off')
+      } else {
+        await enablePush()
+        setPush('on')
+        toast('Reminders are on for this device')
+      }
+    } catch (e) {
+      failed(e)
+    }
+  }
+  return (
+    <>
+      <Setting
+        icon={Bell}
+        title="Reminders"
+        note={__DEMO__ ? 'Available in the app.' : !pushSupported() ? 'Not supported in this browser. On iPhone, add Accretion to your Home Screen first.' : !user ? 'Sign in to receive reminders.' : 'Set the times on each habit.'}
+      >
+        <button className="btn btn--small" onClick={togglePush} disabled={!user || !pushSupported() || push === 'unknown'}>
+          {push === 'on' ? 'Turn off' : 'Turn on'}
+        </button>
+      </Setting>
+      {push === 'on' ? (
+        <Setting title="Check that reminders arrive">
+          <button className="btn btn--small" onClick={() => sendTestPush().then((r) => toast(r.sent ? 'Test reminder sent' : 'No device received it. Try turning reminders off and on'), failed)}>
+            Send a test
+          </button>
+        </Setting>
+      ) : null}
+    </>
   )
 }
 

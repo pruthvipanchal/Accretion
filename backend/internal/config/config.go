@@ -11,6 +11,11 @@ import (
 	"strings"
 )
 
+// androidOrigin is where the Android app's page believes it lives, on every
+// phone (WebViewAssetLoader's address). It is always let in: requests carry a
+// token and never cookies, so an origin gives nothing away by itself.
+const androidOrigin = "https://appassets.androidplatform.net"
+
 // Config is every runtime setting, with development-friendly defaults.
 type Config struct {
 	Env  string // development | production
@@ -107,7 +112,7 @@ func Load() (Config, error) {
 		RedisAddr:        env("REDIS_ADDR", ""),
 		RedisPassword:    env("REDIS_PASSWORD", ""),
 		JWTSecret:        env("JWT_SECRET", ""),
-		CORSOrigins:      list(env("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")),
+		CORSOrigins:      append(list(env("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")), androidOrigin),
 		AnthropicAPIKey:  env("ANTHROPIC_API_KEY", os.Getenv("ANTHROPIC_API_KEY")),
 		AIModel:          env("AI_MODEL", "claude-sonnet-5-5"),
 		AnthropicVersion: env("ANTHROPIC_VERSION", "2026-10-21"),

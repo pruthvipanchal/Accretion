@@ -15,7 +15,7 @@ const api = {
 }
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __DEMO__: false },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __DEMO__: false, __ANDROID__: false },
   plugins: [
     react(),
     VitePWA({

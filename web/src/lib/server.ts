@@ -1,6 +1,6 @@
 // Calls that need the server: the AI coach, push subscriptions, settings.
 import type { Kind, Measure, Schedule } from '../engine/types'
-import { API_BASE, ApiError, api } from '../sync/api'
+import { ApiError, api, apiBase } from '../sync/api'
 
 export interface Review {
   weekStart: string
@@ -53,7 +53,7 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 
 export async function enablePush(): Promise<void> {
   if (!pushSupported()) throw new Error('This browser does not support notifications. On iPhone, add Accretion to your Home Screen first.')
-  const res = await fetch(`${API_BASE}/v1/push/key`)
+  const res = await fetch(`${apiBase()}/v1/push/key`)
   const key = (await res.json()) as { enabled: boolean; publicKey?: string }
   if (!key.enabled || !key.publicKey) throw new Error('Reminders are not configured on this server.')
   const permission = await Notification.requestPermission()

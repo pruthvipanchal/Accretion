@@ -10,3 +10,5 @@ interface ImportMetaEnv {
 declare module '@fontsource-variable/sofia-sans'
 /** True only in the sample-data build (npm run build:demo). */
 declare const __DEMO__: boolean
+/** True only in the build that goes into the Android app (npm run build:android). */
+declare const __ANDROID__: boolean

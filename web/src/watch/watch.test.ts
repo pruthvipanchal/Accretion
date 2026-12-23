@@ -131,8 +131,8 @@ describe('each check-in counts once', () => {
     watch = write(watch, [{ do: 'add', habit: 'water', amount: 1 }], at(TODAY))
     await Promise.all([receive([logOf(watch)]), receive([logOf(watch)]), receive([logOf(watch)])])
     watch = write(watch, [{ do: 'add', habit: 'water', amount: 2 }], at(TODAY, 11))
-    expect(await receive([logOf(watch)])).toBe(1)
-    expect(await receive([logOf(watch)])).toBe(0)
+    expect(await receive([logOf(watch)])).toHaveLength(1)
+    expect(await receive([logOf(watch)])).toHaveLength(0)
     expect((await phoneSays(TODAY)).get('water')!.value).toBe(3)
   })
 
@@ -185,10 +185,10 @@ describe('the phone reading a log', () => {
 
   it('leaves the log on the watch while there are no habits here', async () => {
     const log = logOf(write(newMemory('w'), [{ do: 'reach', habit: 'floss' }], at(TODAY)))
-    expect(await receive([log])).toBe(0)
+    expect(await receive([log])).toHaveLength(0)
     expect(await getKV(SEEN)).toBeUndefined()
     await saveHabit(KINDS[6])
-    expect(await receive([log])).toBe(1)
+    expect(await receive([log])).toHaveLength(1)
   })
 
   it('passes over what it can’t use, without holding up the rest', async () => {

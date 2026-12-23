@@ -5,8 +5,10 @@
 // so two tabs never present the same refresh token, which the server would
 // treat as theft and revoke the session.
 import { db, getKV, setKV } from '../db/db'
+import { serverAddress } from './address'
 
-export const API_BASE: string = import.meta.env.VITE_API_URL ?? '/api'
+/** The web app is served next to its API. The Android app has to be told where that is. */
+export const apiBase = (): string => (__ANDROID__ ? `${serverAddress()}/api` : (import.meta.env.VITE_API_URL ?? '/api'))
 
 export interface User {
   id: string
@@ -73,7 +75,7 @@ async function raw<T>(path: string, init: RequestInit = {}, token?: string): Pro
   if (token) headers.set('Authorization', `Bearer ${token}`)
   let res: Response
   try {
-    res = await fetch(API_BASE + path, { ...init, headers })
+    res = await fetch(apiBase() + path, { ...init, headers })
   } catch {
     throw new ApiError(0, 'offline', 'You appear to be offline.')
   }

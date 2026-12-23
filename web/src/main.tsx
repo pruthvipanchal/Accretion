@@ -3,6 +3,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { paintBrowser } from './lib/theme'
+import { android } from './native/android'
+import { startAndroid } from './native/start'
 import { sync } from './sync/engine'
 
 createRoot(document.getElementById('root')!).render(
@@ -14,7 +16,10 @@ createRoot(document.getElementById('root')!).render(
 sync.start()
 paintBrowser()
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (android) {
+  startAndroid(android)
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBrowser)
+} else if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').then((reg) => {
       const offer = (worker: ServiceWorker) => window.dispatchEvent(new CustomEvent('accretion:update', { detail: worker }))

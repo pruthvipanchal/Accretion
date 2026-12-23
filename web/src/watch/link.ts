@@ -8,7 +8,7 @@ import { plural } from '../lib/format'
 import { navigate } from '../lib/router'
 import { toast } from '../lib/ui'
 import { type Source, buildPlan } from './plan'
-import { type Log, type Plan, unread } from './protocol'
+import type { Log, Plan } from './protocol'
 import { SEEN, receive } from './receive'
 
 export interface Air {
@@ -54,12 +54,11 @@ export function connect(air: Air): () => void {
   }
 
   const take = async () => {
-    const logs = await air.logs()
-    const late = unread(logs, data?.seen ?? {}).some((i) => Date.now() - i.at > LATE)
-    const n = await receive(logs)
-    if (!n) return
+    // The phone's own notifications keep a log too, but that is no news to anyone.
+    const news = (await receive(await air.logs())).filter((i) => i.device.startsWith('watch'))
+    if (!news.length) return
     setWatchState({ seenAt: Date.now() })
-    if (late) toast(`${plural(n, 'change')} synced from your watch`)
+    if (news.some((i) => Date.now() - i.at > LATE)) toast(`${plural(news.length, 'change')} synced from your watch`)
   }
 
   const live = liveQuery(read).subscribe((next) => {
