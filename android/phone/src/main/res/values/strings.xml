@@ -1,3 +1,4 @@
 <resources>
     <string name="add">New habit</string>
+    <string name="page_broken">Accretion can’t show its screen. Update “Android System WebView” and “Chrome” in the Play Store, then open Accretion again. Your habits are safe.</string>
 </resources>

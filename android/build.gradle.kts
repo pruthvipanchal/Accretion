@@ -9,8 +9,8 @@ plugins {
 }
 
 // The same version as web/package.json. The phone's code ends in 0, the watch's in 1.
-val name = "0.3.0"
-val code = name.split(".").fold(0) { n, part -> n * 100 + part.toInt() }
+val release = "0.3.0"
+val code = release.split(".").fold(0) { n, part -> n * 100 + part.toInt() }
 
 subprojects {
     plugins.withId("com.android.application") {
@@ -18,7 +18,7 @@ subprojects {
             defaultConfig {
                 // Phone and watch only find each other with the same id and the same key.
                 applicationId = "app.accretion"
-                versionName = name
+                versionName = release
                 versionCode = code * 10 + if (project.name == "wear") 1 else 0
             }
             // Not in git: storeFile, storePassword, keyAlias and keyPassword. See README.md.
@@ -32,7 +32,7 @@ subprojects {
                 }
             }
             buildTypes {
-                release {
+                named("release") {
                     isMinifyEnabled = true
                     isShrinkResources = true
                     proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

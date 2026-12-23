@@ -10,7 +10,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.Gravity
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -19,6 +21,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -34,6 +37,7 @@ import app.accretion.common.HABIT
 import java.io.IOException
 
 private const val ASKED = "asked"
+private const val SOON = 30_000L
 
 class MainActivity : ComponentActivity(), Shell {
     private val app get() = application as PhoneApp
@@ -179,6 +183,18 @@ class MainActivity : ComponentActivity(), Shell {
         }
     }
 
+    /** The page crashed twice in a row, so a third time won't help. It is nearly always Android's own part that shows pages. */
+    private fun broken() {
+        val room = (32 * resources.displayMetrics.density).toInt()
+        frame.removeAllViews()
+        frame.addView(TextView(this).apply {
+            setText(R.string.page_broken)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(room, room, room, room)
+        })
+    }
+
     private fun open(start: (Intent) -> Unit, intent: Intent) = try {
         start(intent)
     } catch (_: ActivityNotFoundException) {
@@ -200,7 +216,9 @@ class MainActivity : ComponentActivity(), Shell {
 
         /** Android took the page's memory back. Everything is stored, so it can just start again. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            recreate()
+            val now = SystemClock.elapsedRealtime()
+            if (detail.didCrash() && now - app.crashedAt < SOON) broken() else recreate()
+            if (detail.didCrash()) app.crashedAt = now
             return true
         }
     }

@@ -70,5 +70,11 @@ export function assignHues(habits: readonly Habit[]): Map<string, Hue> {
   return out
 }
 
+// Phones that haven't been updated since early 2024 don't know light-dark(). In
+// the stylesheets the build replaces it with these two variables, of which one
+// is always empty, so colours set from here can use them too.
+const themed = (light: string, dark: string): string =>
+  globalThis.CSS?.supports?.('color', 'light-dark(red, red)') ? `light-dark(${light}, ${dark})` : `var(--lightningcss-light, ${light}) var(--lightningcss-dark, ${dark})`
+
 /** Puts a colour on an element and everything in it, for both themes. */
-export const paint = (h: Hue): CSSProperties => ({ ['--c' as string]: `light-dark(${h.hex}, ${h.bright})`, ['--c-ink' as string]: `light-dark(${h.deep}, ${h.bright})`, ['--c-deep' as string]: h.deep })
+export const paint = (h: Hue): CSSProperties => ({ ['--c' as string]: themed(h.hex, h.bright), ['--c-ink' as string]: themed(h.deep, h.bright), ['--c-deep' as string]: h.deep })

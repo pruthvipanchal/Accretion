@@ -18,6 +18,9 @@ open class PhoneApp : Application(), Host {
     /** Whether someone is looking at it. */
     @Volatile var onScreen = false
 
+    /** When the page last crashed, on the clock that counts from the phone's start. */
+    var crashedAt = Long.MIN_VALUE / 2
+
     protected open fun link(): Link = WearLink(this, WATCH)
     protected open fun clock(): Long = System.currentTimeMillis()
 

@@ -7,9 +7,12 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.widget.TextView
 import androidx.core.content.getSystemService
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
 import app.accretion.common.HABIT
@@ -240,6 +243,25 @@ class PhoneTest {
         controller.destroy()
         open(Intent().putExtra("add", true))
         assertEquals("$HOME?add", web.lastLoadedUrl)
+    }
+
+    @Test
+    fun `a page that crashes starts again, and the second time in a row says what to do`() {
+        fun startsAgain(crashed: Boolean): Boolean {
+            val before = activity
+            @Suppress("DEPRECATION")
+            web.webViewClient!!.onRenderProcessGone(before.page, object : RenderProcessGoneDetail() {
+                override fun didCrash() = crashed
+                override fun rendererPriorityAtExit() = 0
+            })
+            ShadowLooper.idleMainLooper()
+            return activity !== before
+        }
+        assertTrue("Android took its memory", startsAgain(crashed = false))
+        assertTrue("the first time", startsAgain(crashed = true))
+        assertFalse("again, right away", startsAgain(crashed = true))
+        val frame = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+        assertEquals(app.getString(R.string.page_broken), (frame.getChildAt(0) as TextView).text)
     }
 
     private fun request(url: String) = object : WebResourceRequest {
