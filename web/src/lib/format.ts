@@ -1,4 +1,4 @@
-import { type Day, WEEKDAY_NAMES, WEEKDAY_SHORT, shortLabel } from '../engine/date'
+import { type Day, MONTH_NAMES, WEEKDAY_NAMES, WEEKDAY_SHORT, dayOfMonth, monthOf, shortLabel, weekday } from '../engine/date'
 import type { Habit, Schedule, StreakUnit } from '../engine/types'
 
 export function describeSchedule(s: Schedule): string {
@@ -88,6 +88,9 @@ export function relativeTime(ts: number): string {
 
 /** "today", "yesterday", or "Mon 21 Dec" */
 export const relativeDay = (d: Day, today: Day) => (d === today ? 'today' : d === today - 1 ? 'yesterday' : shortLabel(d))
+
+/** "Wednesday 23 December" */
+export const longDay = (d: Day) => `${WEEKDAY_NAMES[weekday(d)]} ${dayOfMonth(d)} ${MONTH_NAMES[monthOf(d)]}`
 
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 

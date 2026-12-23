@@ -15,3 +15,153 @@
   margin: 0;
   color: var(--muted);
 }
+
+/* ---- The watch, docked under the phone's screen ------------------------------- */
+
+.trywatch {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(var(--covered) + 14px);
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 50px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--solid);
+  color: var(--on-solid);
+  font-weight: 700;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.28);
+}
+
+/* It gives way to a running timer, a message, and the Save button. */
+html:has(.focusbar, .toast, .editor__save) .trywatch {
+  display: none;
+}
+
+.wristdock {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 15;
+  height: var(--dock);
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: light-dark(#dfe0e2, #1b1c1f);
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.2);
+  animation: dockin 320ms var(--settle);
+}
+
+@keyframes dockin {
+  from {
+    translate: 0 60%;
+  }
+}
+
+.wristdock header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  padding: 0 8px 0 20px;
+  background: light-dark(#ffffff, #26272b);
+}
+
+.wristdock header p {
+  display: grid;
+  margin-right: auto;
+  line-height: 1.2;
+}
+
+.wristdock header span {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.wristdock__range input {
+  appearance: none;
+  display: block;
+  width: 54px;
+  height: 32px;
+  margin: 0;
+  border-radius: 99px;
+  background: var(--edge);
+  transition: background 200ms;
+}
+
+.wristdock__range input::before {
+  content: '';
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 3px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: translate 200ms var(--settle);
+}
+
+.wristdock__range input:checked {
+  background: var(--good);
+}
+
+.wristdock__range input:checked::before {
+  translate: 22px 0;
+}
+
+.wristdock .wristwatch {
+  --w: var(--watch);
+  margin-top: 12px;
+}
+
+.wristdock__help {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 12px 10px;
+  background: light-dark(#ffffffe0, #26272be0);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root {
+  --watch: clamp(220px, min(80vw, 100dvh - 440px), 330px);
+  --dock: calc(var(--watch) + 112px);
+}
+
+/* On a phone, the app above the watch keeps to its ring and its list. */
+@media (max-width: 899px) {
+  [data-watch] .dock,
+  [data-watch] .today .topbar,
+  [data-watch] .today .week,
+  [data-watch] .today .weeks {
+    display: none;
+  }
+
+  [data-watch] .dial {
+    width: clamp(240px, 100dvh - var(--dock) - 20px, min(100%, 348px));
+  }
+
+  [data-watch] .shell {
+    padding-bottom: calc(var(--dock) + 32px);
+  }
+
+  [data-watch] .toasts {
+    bottom: calc(var(--dock) + 12px);
+  }
+}
+
+@media (min-width: 900px) {
+  .wristdock {
+    inset: auto 24px 24px auto;
+    width: 400px;
+    border-radius: 28px;
+    box-shadow: 0 18px 60px rgb(0 0 0 / 0.4);
+  }
+}

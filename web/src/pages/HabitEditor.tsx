@@ -1,23 +1,24 @@
-import { Minus, Plus, X } from 'lucide-react'
+import { Check, Minus, Plus, X } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
-import { badge } from '../components/HabitCard'
+import { Badge } from '../components/HabitIcon'
 import { DraftFacts } from '../components/QuickAdd'
-import { Ring } from '../components/Ring'
 import { TopBar } from '../components/Shell'
 import { newHabit, saveHabit, sortKey } from '../db/repo'
-import { WEEKDAY_NAMES, WEEKDAY_SHORT, formatDay, localDay } from '../engine/date'
+import { WEEKDAY_SHORT, formatDay, localDay } from '../engine/date'
 import type { Daypart, Habit, Kind, Measure, Schedule, ScheduleType } from '../engine/types'
 import { type Model, useModel } from '../hooks/useData'
 import { DAYPARTS } from '../lib/day'
+import { HUES, freeHue, hueFrom, paint } from '../lib/hues'
+import { ICONS, iconOf } from '../lib/icons'
 import { type Draft, iconFor, parseHabitText } from '../lib/parse'
 import { back, navigate, useLocation } from '../lib/router'
 import { toast } from '../lib/ui'
 
-const EMOJI = '📚 🧘 💧 🏃 🚶 🏋️ 🚴 🏊 🤸 😴 🌅 ✍️ 🙏 🎸 🎹 🎨 💻 🗣️ 🎓 🧹 💊 🪥 🧴 📞 🐕 🌿 🍳 🥗 🍎 💰 🗒️ 🌳 🚭 🍷 ☕ 🍬 📵 🎮'.split(' ')
-
 interface Form {
   name: string
   emoji: string
+  /** Empty until one is picked: then the icon suggests it. */
+  color: string
   description: string
   kind: Kind
   measure: Measure
@@ -39,6 +40,7 @@ function toForm(h?: Partial<Habit>): Form {
   return {
     name: h?.name ?? '',
     emoji: h?.emoji ?? '',
+    color: h?.color ?? '',
     description: h?.description ?? '',
     kind,
     measure,
@@ -63,6 +65,8 @@ function scheduleOf(f: Form): Schedule {
 }
 
 const numberOf = (s: string) => (s.trim() ? Number(s.replace(',', '.')) : Number.NaN)
+
+const REMINDER_NOTE = 'Turn reminders on in Me to get them as notifications.'
 
 /** What the form says, as the fields of a habit. Empty ones are left out. */
 function draftOf(f: Form): Draft {
@@ -113,12 +117,12 @@ function Stepper({ value, min, max, onChange, label }: { value: number; min: num
   )
 }
 
-/** A row of choices where one is always picked. */
+/** A choice where one is always picked. */
 function Choice<T extends string>({ legend, options, value, onPick, children }: { legend: string; options: ReadonlyArray<readonly [T, string]>; value: T; onPick: (v: T) => void; children?: ReactNode }) {
   return (
     <fieldset className="field">
       <legend>{legend}</legend>
-      <div className="segmented">
+      <div className="chips">
         {options.map(([v, text]) => (
           <button type="button" key={v} className="chip" aria-pressed={value === v} onClick={() => onPick(v)}>
             {text}
@@ -163,6 +167,9 @@ function EditorForm({ model, existing, text }: { model: Model; existing?: Habit;
   const others = model.active.filter((h) => h.id !== existing?.id)
   const draft = draftOf(form)
   const suggested = form.emoji ? undefined : iconFor(form.name)
+  const emoji = draft.emoji ?? suggested
+  const hue = form.color ? hueFrom(form.color) : existing ? model.hues.get(existing.id)! : freeHue({ emoji }, model.active.map((h) => model.hues.get(h.id)!))
+  const picked = iconOf({ emoji })
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -171,25 +178,23 @@ function EditorForm({ model, existing, text }: { model: Model; existing?: Habit;
       setError(problem)
       return
     }
-    const fields = { ...draft, ...(suggested ? { emoji: suggested } : {}), startDate: form.startDate }
+    const fields = { ...draft, ...(emoji ? { emoji } : {}), color: hue.hex, startDate: form.startDate }
     // Rebuild from the form, so a field that was emptied is gone from the habit too.
     const habit: Habit = existing
-      ? { id: existing.id, sortOrder: existing.sortOrder, ...(existing.archivedOn ? { archivedOn: existing.archivedOn } : {}), ...(existing.color ? { color: existing.color } : {}), ...fields }
+      ? { id: existing.id, sortOrder: existing.sortOrder, ...(existing.archivedOn ? { archivedOn: existing.archivedOn } : {}), ...fields }
       : newHabit(fields, sortKey(model.habits, fields.stackAfter))
     await saveHabit(habit)
     if (existing) back()
     else navigate('/', { replace: true })
-    toast(existing ? 'Changes saved' : `${habit.name} added`, habit.emoji ? { icon: habit.emoji } : {})
+    toast(existing ? 'Changes saved' : `${habit.name} added`)
   }
 
   return (
     <>
-      <TopBar showBack title={existing ? 'Edit habit' : 'New habit'} right={<span />} />
-      <form onSubmit={submit} noValidate className="editor">
+      <TopBar showBack title={existing ? 'Edit habit' : 'New habit'} />
+      <form onSubmit={submit} noValidate className="editor" style={paint(hue)}>
         <div className="preview">
-          <Ring value={quit ? 1 : 0.7} tone={quit ? 'ice' : 'amber'}>
-            {badge({ name: draft.name || '?', emoji: draft.emoji ?? suggested })}
-          </Ring>
+          <Badge habit={{ name: draft.name || '?', emoji }} hue={hue} size={64} solid />
           <div>
             <strong>{draft.name || 'Your habit'}</strong>
             <DraftFacts draft={{ ...draft, target: Number.isFinite(draft.target) ? draft.target : 0 }} habits={model.habits} />
@@ -202,28 +207,41 @@ function EditorForm({ model, existing, text }: { model: Model; existing?: Habit;
             <input className="input" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder={quit ? 'No sugar after dinner' : 'Read before bed'} maxLength={80} />
           </label>
           <Choice
-            legend="Kind"
-            options={[['build', 'Build a habit'], ['quit', 'Quit or limit']]}
+            legend="What do you want to do?"
+            options={[['build', 'Do it more'], ['quit', 'Quit or limit it']]}
             value={form.kind}
             onPick={(kind) => set({ kind, ...(kind === 'quit' && (form.scheduleType === 'weekly' || form.scheduleType === 'monthly') ? { scheduleType: 'daily' as const } : {}) })}
           />
           <fieldset className="field">
             <legend>Icon</legend>
-            <div className="emoji">
-              {EMOJI.map((em) => (
-                <button type="button" key={em} aria-pressed={form.emoji === em} onClick={() => set({ emoji: form.emoji === em ? '' : em })} aria-label={`Use ${em}`}>
-                  {em}
+            <div className="icons">
+              {ICONS.map(({ id, Icon, emoji: [stored], label }) => (
+                <button type="button" key={id} aria-pressed={picked?.id === id} onClick={() => set({ emoji: stored })} aria-label={label} title={label}>
+                  <Icon size={23} aria-hidden />
                 </button>
               ))}
-              <input className="input" value={form.emoji} onChange={(e) => set({ emoji: e.target.value })} placeholder="Any" aria-label="Any other emoji" maxLength={16} />
+            </div>
+            <label className="inline icons__own">
+              <span>Or any emoji</span>
+              <input className="input" value={picked ? '' : form.emoji} onChange={(e) => set({ emoji: e.target.value })} placeholder="🦄" maxLength={16} />
+            </label>
+          </fieldset>
+          <fieldset className="field">
+            <legend>Color</legend>
+            <div className="swatches">
+              {HUES.map((h) => (
+                <button type="button" key={h.id} style={paint(h)} aria-pressed={hue.id === h.id} onClick={() => set({ color: h.hex })} aria-label={h.name} title={h.name}>
+                  <Check size={20} strokeWidth={3} aria-hidden />
+                </button>
+              ))}
             </div>
           </fieldset>
         </div>
 
         <div className="card">
           <Choice
-            legend="How do you track it?"
-            options={[['check', quit ? 'Avoid it entirely' : 'Done or not'], ['count', quit ? 'Daily limit' : 'Count'], ['duration', 'Minutes']]}
+            legend="How do you measure it?"
+            options={[['check', quit ? 'Avoid it completely' : 'Done or not'], ['count', quit ? 'A daily limit' : 'A number'], ['duration', 'Minutes']]}
             value={form.measure}
             onPick={(measure) => set({ measure, ...(form.measure === 'check' && measure !== 'check' ? { target: quit ? '2' : '10' } : {}) })}
           >
@@ -259,7 +277,7 @@ function EditorForm({ model, existing, text }: { model: Model; existing?: Habit;
             {form.scheduleType === 'weekdays' ? (
               <div className="weekdays">
                 {week.map((d) => (
-                  <button type="button" key={d} aria-pressed={form.days.includes(d)} aria-label={WEEKDAY_NAMES[d]} onClick={() => set({ days: form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d] })}>
+                  <button type="button" key={d} aria-pressed={form.days.includes(d)} onClick={() => set({ days: form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d] })}>
                     {WEEKDAY_SHORT[d]}
                   </button>
                 ))}
@@ -298,11 +316,11 @@ function EditorForm({ model, existing, text }: { model: Model; existing?: Habit;
                 <Plus size={16} aria-hidden /> Add a reminder
               </button>
             ) : null}
-            <small>They arrive as notifications once you’re signed in and have turned them on in You.</small>
+            <small>{REMINDER_NOTE}</small>
           </fieldset>
           {others.length ? (
             <label className="field">
-              <span>Right after</span>
+              <span>Do it right after</span>
               <select className="input" value={form.stackAfter} onChange={(e) => set({ stackAfter: e.target.value, daypart: form.daypart || (others.find((h) => h.id === e.target.value)?.daypart ?? '') })}>
                 <option value="">Nothing in particular</option>
                 {others.map((h) => (
@@ -311,14 +329,14 @@ function EditorForm({ model, existing, text }: { model: Model; existing?: Habit;
                   </option>
                 ))}
               </select>
-              <small>Habits stick faster when they follow one you already do.</small>
+              <small>Habits stick faster when they follow one you already have.</small>
             </label>
           ) : null}
         </div>
 
         <div className="card">
           <label className="field">
-            <span>Why it matters</span>
+            <span>Why it matters to you</span>
             <textarea className="input" value={form.description} onChange={(e) => set({ description: e.target.value })} maxLength={500} placeholder="I want to fall asleep without my phone." />
           </label>
           <label className="field">
@@ -333,8 +351,8 @@ function EditorForm({ model, existing, text }: { model: Model; existing?: Habit;
               {error}
             </p>
           ) : null}
-          <button type="submit" className="btn btn--primary btn--block">
-            {existing ? 'Save changes' : 'Create habit'}
+          <button type="submit" className="btn btn--hue">
+            {existing ? 'Save changes' : 'Add habit'}
           </button>
         </div>
       </form>

@@ -1,35 +1,27 @@
-import { Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef } from 'react'
-import { DayStrip } from '../components/DayStrip'
-import { Disk } from '../components/Disk'
-import { HabitCard, badge } from '../components/HabitCard'
+import { ArrowUpDown, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AllDone, Dial, type DialPiece } from '../components/Dial'
+import { Badge, HabitIcon } from '../components/HabitIcon'
+import { HabitRow } from '../components/HabitRow'
 import { MoodCard, moodOn } from '../components/MoodCard'
 import { addHabit } from '../components/QuickAdd'
-import { Ring } from '../components/Ring'
-import { SyncBadge } from '../components/Shell'
-import { type Day, shortLabel } from '../engine/date'
-import { isPeriodBased, startOf } from '../engine/evaluate'
+import { StatusPill, TopBar } from '../components/Shell'
+import { WeekStrip } from '../components/WeekStrip'
+import { type Day, weekStartOf } from '../engine/date'
+import { startOf } from '../engine/evaluate'
 import { type Model, useModel } from '../hooks/useData'
-import { type DayView, byDaypart, dayTotals, isScheduled, orbitOf, viewDay } from '../lib/day'
-import { describeSchedule, scheduleInline } from '../lib/format'
+import { type DayView, byDaypart, dayTotals, hasAmount, isScheduled, statusLine, viewDay } from '../lib/day'
+import { amount, describeSchedule, longDay, scheduleInline } from '../lib/format'
+import { freeHue, paint } from '../lib/hues'
+import { tapOf } from '../lib/log'
 import { parseHabitText } from '../lib/parse'
 import { Link } from '../lib/router'
 import { openSheet, pickDay, toast, usePicked } from '../lib/ui'
 
-const STARTERS = ['📚 Read 10 pages', '💧 Drink 8 glasses of water', '🧘 Meditate 10 min every morning', '🏋️ Work out 3x a week', '📵 No phone in bed'].map((t) => parseHabitText(t)!)
+const STARTERS = ['💧 Drink 8 glasses of water', '📚 Read 10 pages', '🧘 Meditate 10 min every morning', '🏋️ Work out 3x a week', '🚶 Walk 20 min', '📵 No phone in bed'].map((t) => parseHabitText(t)!)
 
-/** How far back the day strip reaches. */
-const REACH = 84
-
-function headline(views: DayView[], done: number, due: number, isToday: boolean): string {
-  const left = due - done
-  if (!due) return views.length ? 'Nothing fixed today, only flexible goals' : 'Nothing scheduled'
-  if (!left) return isToday ? 'Perfect day. Everything due is done' : 'A perfect day'
-  if (!isToday) return `${left} not done`
-  const open = views.filter((v) => v.status === 'pending' && v.row.streak.unit === 'day' && v.row.streak.current >= 3).sort((a, b) => b.row.streak.current - a.row.streak.current)[0]
-  if (open) return `${open.habit.name} keeps a ${open.row.streak.current}-day streak`
-  return left === 1 ? 'One more for a perfect day' : `${left} more for a perfect day`
-}
+/** How many weeks back the strip goes. */
+const WEEKS = 12
 
 export function Today() {
   const model = useModel()
@@ -39,113 +31,88 @@ export function Today() {
   return model.habits.length ? <DayPage model={model} day={day} /> : <Welcome model={model} />
 }
 
-function LevelLink({ model }: { model: Model }) {
-  const { level } = model.profile
-  return (
-    <Link className="level-link" to="/profile" aria-label={`Level ${level.level}, ${level.title}`}>
-      <Ring value={level.progress} size={40} stroke={3} tone="gold">
-        {level.level}
-      </Ring>
-    </Link>
-  )
-}
+const pieceOf = (v: DayView, today: Day): DialPiece => ({
+  id: v.habit.id,
+  name: v.habit.name,
+  emoji: v.habit.emoji,
+  hue: v.hue,
+  progress: v.progress,
+  dots: v.period ? { hits: v.period.hits, of: v.period.required } : undefined,
+  resting: v.status === 'skipped',
+  says: statusLine(v, today),
+})
 
 function DayPage({ model, day }: { model: Model; day: Day }) {
-  const { today } = model
+  const { today, weekStart } = model
   const isToday = day === today
   // Everything tracked on that day, including habits archived since.
   const views = useMemo(() => model.habits.map((h) => viewDay(model, h, day)), [model, day])
-  const scheduled = views.filter(isScheduled)
+  const groups = byDaypart(views.filter(isScheduled), (v) => v.habit)
   const resting = views.filter((v) => v.status === 'not_due' && !v.row.archived)
   const totals = dayTotals(model, day)
-  const orbits = useMemo(() => scheduled.slice(0, 8).map(orbitOf), [views])
-  const groups = byDaypart(scheduled, (v) => v.habit)
+  const closed = totals.due > 0 && totals.done === totals.due
   const names = new Map(model.habits.map((h) => [h.id, h.name]))
   const first = Math.min(...model.habits.map(startOf))
-  const days = Math.max(7, Math.min(REACH, today - first + 1))
-  const perfect = totals.due > 0 && totals.done === totals.due
+  const weeks = Math.max(1, Math.min(WEEKS, (weekStartOf(today, weekStart) - weekStartOf(first, weekStart)) / 7 + 1))
 
-  // The last check-in often happens down the list, out of sight of the disk.
-  const before = useRef({ day, perfect })
+  // The last check-in often happens down the list, out of sight of the ring.
+  const before = useRef({ day, closed })
   useEffect(() => {
-    if (isToday && perfect && before.current.day === day && !before.current.perfect && window.scrollY > 200) {
-      toast('That makes it a perfect day', { icon: '✨', action: { label: 'See it', run: () => window.scrollTo({ top: 0, behavior: 'smooth' }) } })
+    if (isToday && closed && before.current.day === day && !before.current.closed && window.scrollY > 200) {
+      toast('All done for today', { action: { label: 'See it', run: () => window.scrollTo({ top: 0, behavior: 'smooth' }) } })
     }
-    before.current = { day, perfect }
-  }, [day, isToday, perfect])
+    before.current = { day, closed }
+  }, [day, isToday, closed])
 
   return (
     <div className="today">
       <div className="today__side">
-        <header className="topbar">
-          <div>
-            <h1 className="topbar__title">{isToday ? 'Today' : shortLabel(day)}</h1>
-            {isToday ? <SyncBadge /> : null}
-          </div>
-          <span className="topbar__right">
-            {isToday ? null : (
+        <TopBar
+          title={isToday ? 'Today' : longDay(day).replace(/ \w+$/, '')}
+          note={isToday ? longDay(day) : longDay(day).split(' ')[2]}
+          right={
+            isToday ? (
+              <StatusPill />
+            ) : (
               <button className="btn btn--small" onClick={() => pickDay(today, today)}>
                 Back to today
               </button>
-            )}
-            <LevelLink model={model} />
-          </span>
-        </header>
-
-        <section className="hero" data-perfect={perfect || undefined} aria-label="Progress">
-          <Disk orbits={orbits} level={model.profile.level.level} perfect={perfect} />
-          <div className="hero__text">
-            <p className="hero__count">
-              {totals.done}
-              <small> of {totals.due}</small>
-            </p>
-            <p>{headline(scheduled, totals.done, totals.due, isToday)}</p>
-          </div>
-        </section>
-
-        <DayStrip today={today} days={days} selected={day} onSelect={(d) => pickDay(d, today)} totals={(d) => dayTotals(model, d)} />
-        <MoodCard key={day} day={day} today={today} mood={moodOn(model.moods, day)} />
+            )
+          }
+        />
+        <WeekStrip today={today} weeks={weeks} weekStart={weekStart} chosen={day} onChoose={(d) => pickDay(d, today)} totals={(d) => dayTotals(model, d)} />
+        <DayDial key={day} views={groups.flatMap((g) => g.items)} today={today} totals={totals} closed={closed} />
       </div>
 
       <div className="today__main">
-        {groups.map((g) => {
-          const fixed = g.items.filter((v) => !isPeriodBased(v.habit.schedule))
-          return (
-            <section key={g.id} className="group">
-              {groups.length > 1 || g.id ? (
-                <h2 className="group__head">
-                  {g.label}
-                  {fixed.length ? (
-                    <span>
-                      {fixed.filter((v) => v.status === 'done').length} of {fixed.length}
-                    </span>
-                  ) : null}
-                </h2>
-              ) : null}
-              <ul className="habits">
-                {g.items.map((v) => (
-                  <HabitCard key={v.habit.id} view={v} today={today} anchor={v.habit.stackAfter ? names.get(v.habit.stackAfter) : undefined} />
-                ))}
-              </ul>
-            </section>
-          )
-        })}
-        {scheduled.length ? null : (
+        {groups.map((g) => (
+          <section key={g.id} className="group">
+            {groups.length > 1 || g.id ? <h2>{g.label}</h2> : null}
+            <ul className="rows">
+              {g.items.map((v) => (
+                <HabitRow key={v.habit.id} view={v} today={today} after={v.habit.stackAfter ? names.get(v.habit.stackAfter) : undefined} />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {groups.length ? null : (
           <div className="empty">
             <h2>{isToday ? 'A free day' : 'Nothing was scheduled'}</h2>
-            <p>{isToday ? 'None of your habits are due today. Rest is part of the orbit.' : 'None of your habits were due on this day.'}</p>
+            <p>{isToday ? 'None of your habits are due today.' : 'None of your habits were due on this day.'}</p>
           </div>
         )}
+        <MoodCard key={day} day={day} today={today} mood={moodOn(model.moods, day)} />
 
         {resting.length ? (
           <section className="group">
-            <h2 className="group__head">Not scheduled {isToday ? 'today' : 'this day'}</h2>
-            <ul className="resting">
+            <h2>{isToday ? 'Not today' : 'Not on this day'}</h2>
+            <ul className="quiet">
               {resting.map((v) => (
                 <li key={v.habit.id}>
-                  <Link to={`/habits/${v.habit.id}`}>
-                    <span aria-hidden>{badge(v.habit)}</span> {v.habit.name}
-                    <span className="muted small">{describeSchedule(v.habit.schedule)}</span>
+                  <Link to={`/habits/${v.habit.id}`} style={paint(v.hue)}>
+                    <HabitIcon habit={v.habit} size={20} />
+                    <span>{v.habit.name}</span>
+                    <small>{describeSchedule(v.habit.schedule)}</small>
                   </Link>
                 </li>
               ))}
@@ -154,12 +121,12 @@ function DayPage({ model, day }: { model: Model; day: Day }) {
         ) : null}
 
         {isToday ? (
-          <div className="today__foot">
-            <button className="btn btn--ghost" onClick={() => openSheet({ kind: 'add' })}>
-              <Plus size={18} aria-hidden /> New habit
+          <div className="actions actions--center">
+            <button className="btn" onClick={() => openSheet({ kind: 'add' })}>
+              <Plus size={19} aria-hidden /> New habit
             </button>
-            <Link className="btn btn--ghost" to="/habits">
-              Arrange
+            <Link className="btn" to="/habits">
+              <ArrowUpDown size={17} aria-hidden /> Arrange
             </Link>
           </div>
         ) : null}
@@ -168,49 +135,96 @@ function DayPage({ model, day }: { model: Model; day: Day }) {
   )
 }
 
+function DayDial({ views, today, totals, closed }: { views: DayView[]; today: Day; totals: { done: number; due: number }; closed: boolean }) {
+  const [chosen, choose] = useState<string | null>(null)
+  const view = views.find((v) => v.habit.id === chosen)
+
+  // The habit in the middle steps back once it is left alone.
+  useEffect(() => {
+    if (!chosen) return
+    const t = setTimeout(() => choose(null), 12_000)
+    return () => clearTimeout(t)
+  }, [chosen, view?.value, view?.status])
+
+  return (
+    <Dial pieces={views.map((v) => pieceOf(v, today))} closed={closed && !view} chosen={view ? chosen : null} onChoose={choose} label={totals.due ? `${totals.done} of ${totals.due} done` : 'Nothing fixed on this day'}>
+      {view ? (
+        <Chosen view={view} today={today} />
+      ) : closed ? (
+        <AllDone />
+      ) : totals.due ? (
+        <>
+          <p className="dial__count">
+            {totals.done}
+            <small>/{totals.due}</small>
+          </p>
+          <span className="dial__caption">{views[0].day === today ? 'done today' : 'done'}</span>
+        </>
+      ) : (
+        <>
+          <p className="dial__word">Free day</p>
+          <span className="dial__caption">{views.length ? 'Only weekly goals' : 'Nothing due'}</span>
+        </>
+      )}
+    </Dial>
+  )
+}
+
+/** One habit in the middle of the ring, with the button that logs it. */
+function Chosen({ view, today }: { view: DayView; today: Day }) {
+  const { habit, value, period } = view
+  const tap = tapOf(view, today)
+  const numbers = period ? [period.hits, period.required] : hasAmount(habit) ? [value, habit.target] : null
+  return (
+    <div className="dial__habit" style={paint(view.hue)}>
+      <span className="dial__name">{habit.name}</span>
+      {numbers ? (
+        <p className="dial__count" data-long={amount(numbers[0]).length + amount(numbers[1]).length > 4 || undefined}>
+          {amount(numbers[0])}
+          <small>/{amount(numbers[1])}</small>
+        </p>
+      ) : (
+        <p className="dial__word">{statusLine(view, today).replace(' yet', '')}</p>
+      )}
+      <button className="btn btn--hue btn--small" onClick={tap.run} aria-label={tap.label}>
+        {tap.text}
+      </button>
+    </div>
+  )
+}
+
 function Welcome({ model }: { model: Model }) {
   return (
-    <>
-      <header className="topbar">
-        <div>
-          <h1 className="topbar__title">Today</h1>
-          <SyncBadge />
-        </div>
-        <span className="topbar__right">
-          <LevelLink model={model} />
-        </span>
-      </header>
-      <section className="hero">
-        <Disk orbits={[]} level={1} />
-        <div className="hero__text">
-          <p>Every habit becomes an orbit. Small days add up to something massive.</p>
-        </div>
-      </section>
-      <section className="empty">
-        <h2>Start with one</h2>
-        <p>Pick something small enough to do on your worst day.</p>
-        <ul className="starters">
-          {STARTERS.map((s) => (
-            <li key={s.name}>
-              <button onClick={() => addHabit(model.habits, s)}>
-                <Ring value={s.kind === 'quit' ? 1 : 0.25} tone={s.kind === 'quit' ? 'ice' : 'amber'}>
-                  {badge(s)}
-                </Ring>
-                <span>
-                  <strong>{s.name}</strong>
-                  <span className="muted small">{s.measure === 'check' ? describeSchedule(s.schedule) : `${s.target} ${s.unit}, ${scheduleInline(s.schedule)}`}</span>
-                </span>
-                <Plus size={22} aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="row-actions">
-          <button className="btn btn--primary btn--block" onClick={() => openSheet({ kind: 'add' })}>
-            Write your own
+    <div className="today">
+      <div className="today__side">
+        <TopBar title="Today" note={longDay(model.today)} right={<StatusPill />} />
+        <Dial pieces={[]} label="No habits yet">
+          <button className="dial__add" onClick={() => openSheet({ kind: 'add' })}>
+            <Plus size={40} strokeWidth={2.4} aria-hidden />
+            Add a habit
           </button>
-        </div>
-      </section>
-    </>
+        </Dial>
+      </div>
+      <div className="today__main">
+        <section className="group">
+          <h2 className="welcome__title">Pick one to start</h2>
+          <p className="muted">Choose something small. Each habit becomes a piece of the ring, and doing it fills the piece in.</p>
+          <ul className="tiles">
+            {STARTERS.map((s) => {
+              const hue = freeHue(s, [])
+              return (
+                <li key={s.name}>
+                  <button style={paint(hue)} onClick={() => addHabit(model, s)}>
+                    <Badge habit={s} hue={hue} solid />
+                    <strong>{s.name}</strong>
+                    <span>{s.measure === 'check' ? describeSchedule(s.schedule) : `${s.target} ${s.unit}, ${scheduleInline(s.schedule)}`}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      </div>
+    </div>
   )
 }

@@ -19,7 +19,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -41,7 +41,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -54,7 +54,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -76,7 +76,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -89,7 +89,7 @@
           "kind": "all_done",
           "icon": "✨",
           "title": "Everything due today is done",
-          "body": "Rest is part of the orbit. See you tomorrow.",
+          "body": "Rest counts too. See you tomorrow.",
           "priority": 10
         }
       ]
@@ -102,7 +102,7 @@
           "kind": "mood_start",
           "icon": "🙂",
           "title": "Which habits go with your good days?",
-          "body": "Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days.",
+          "body": "Tap a face on Today once a day. After a couple of weeks, Progress shows which habits line up with your better days.",
           "priority": 15
         },
         {
@@ -110,7 +110,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -123,7 +123,7 @@
           "kind": "mood_start",
           "icon": "🙂",
           "title": "Which habits go with your good days?",
-          "body": "Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days.",
+          "body": "Tap a face on Today once a day. After a couple of weeks, Progress shows which habits line up with your better days.",
           "priority": 15
         },
         {
@@ -131,7 +131,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -144,7 +144,7 @@
           "kind": "mood_start",
           "icon": "🙂",
           "title": "Which habits go with your good days?",
-          "body": "Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days.",
+          "body": "Tap a face on Today once a day. After a couple of weeks, Progress shows which habits line up with your better days.",
           "priority": 15
         },
         {
@@ -152,7 +152,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -165,7 +165,7 @@
           "kind": "all_done",
           "icon": "✨",
           "title": "Everything due today is done",
-          "body": "Rest is part of the orbit. See you tomorrow.",
+          "body": "Rest counts too. See you tomorrow.",
           "priority": 10
         }
       ]
@@ -227,7 +227,7 @@
           "kind": "mood_start",
           "icon": "🙂",
           "title": "Which habits go with your good days?",
-          "body": "Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days.",
+          "body": "Tap a face on Today once a day. After a couple of weeks, Progress shows which habits line up with your better days.",
           "priority": 15
         },
         {
@@ -235,7 +235,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -273,8 +273,8 @@
           "id": "milestone-critical-mass",
           "kind": "milestone",
           "icon": "⚛️",
-          "title": "9 to go for Critical Mass",
-          "body": "Reach 80% strength on a habit. You're at 71 of 80.",
+          "title": "Close to a milestone: Strong habit",
+          "body": "Get one habit to 80% strength. You're at 71 of 80.",
           "priority": 30
         },
         {
@@ -282,7 +282,7 @@
           "kind": "mood_start",
           "icon": "🙂",
           "title": "Which habits go with your good days?",
-          "body": "Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days.",
+          "body": "Tap a face on Today once a day. After a couple of weeks, Progress shows which habits line up with your better days.",
           "priority": 15
         },
         {
@@ -290,7 +290,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "3 habits still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -320,8 +320,8 @@
           "id": "milestone-accretion-disk",
           "kind": "milestone",
           "icon": "💫",
-          "title": "1 to go for Accretion Disk",
-          "body": "Log 100 check-ins. You're at 99 of 100.",
+          "title": "Close to a milestone: 100 check-ins",
+          "body": "Log habits 100 times. You're at 99 of 100.",
           "priority": 30
         }
       ]
@@ -369,8 +369,8 @@
           "id": "milestone-critical-mass",
           "kind": "milestone",
           "icon": "⚛️",
-          "title": "22 to go for Critical Mass",
-          "body": "Reach 80% strength on a habit. You're at 58 of 80.",
+          "title": "Close to a milestone: Strong habit",
+          "body": "Get one habit to 80% strength. You're at 58 of 80.",
           "priority": 30
         },
         {
@@ -378,7 +378,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]
@@ -433,7 +433,7 @@
           "id": "milestone-constellation",
           "kind": "milestone",
           "icon": "✨",
-          "title": "1 to go for Constellation",
+          "title": "Close to a milestone: Five habits",
           "body": "Track 5 habits at once. You're at 4 of 5.",
           "priority": 30
         },
@@ -442,7 +442,7 @@
           "kind": "open_today",
           "icon": "🪐",
           "title": "1 habit still open today",
-          "body": "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.",
+          "body": "Small and often beats big and rare.",
           "priority": 10
         }
       ]

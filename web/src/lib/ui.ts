@@ -14,7 +14,6 @@ export type SheetState =
 export interface Toast {
   id: number
   text: string
-  icon?: string
   action?: { label: string; run: () => void }
 }
 
@@ -50,7 +49,7 @@ let nextId = 1
 let timer: ReturnType<typeof setTimeout> | undefined
 
 /** Shows a message for a few seconds, longer when it offers an action. */
-export function toast(text: string, extra: Pick<Toast, 'icon' | 'action'> = {}): void {
+export function toast(text: string, extra: Pick<Toast, 'action'> = {}): void {
   clearTimeout(timer)
   const id = nextId++
   set({ toast: { id, text, ...extra } })

@@ -28,7 +28,7 @@ export class Crash extends Component<{ children: ReactNode }, { error: unknown }
         <div className="empty" role="alert">
           <h1>Something went wrong</h1>
           <p>What you logged is still saved on this device.</p>
-          <div className="row-actions">
+          <div className="actions actions--center">
             <button className="btn btn--primary" onClick={this.restart}>
               Back to Today
             </button>

@@ -1,7 +1,8 @@
-import { Archive, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { Archive, ChevronLeft, Pencil, Trash2, Undo2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { type Bar, Bars, ChartCard, StrengthChart } from '../components/charts'
-import { HabitCard, badge } from '../components/HabitCard'
+import { HabitIcon } from '../components/HabitIcon'
+import { HabitRow } from '../components/HabitRow'
 import { MonthCalendar } from '../components/MonthCalendar'
 import { TopBar } from '../components/Shell'
 import { archiveHabit, deleteHabit } from '../db/repo'
@@ -15,6 +16,7 @@ import type { Habit } from '../engine/types'
 import { type Model, useModel } from '../hooks/useData'
 import { viewDay } from '../lib/day'
 import { capital, describeTarget, pct, scheduleInline, streakLabel } from '../lib/format'
+import { paint } from '../lib/hues'
 import { timeLabel } from '../lib/parse'
 import { Link, back } from '../lib/router'
 import { openSheet, toast } from '../lib/ui'
@@ -54,60 +56,56 @@ function Detail({ model, habit }: { model: Model; habit: Habit }) {
     toast(`${habit.name} archived`, { action: { label: 'Undo', run: () => void archiveHabit(habit, null) } })
   }
 
+  const unit = (n: number) => streakLabel(n, row.streak.unit).split(' ')[1]
   return (
-    <div className="detail">
-      <TopBar
-        showBack
-        right={
+    <div className="detail" style={paint(view.hue)}>
+      <header className="cover">
+        <div className="cover__bar">
+          <button className="icon-btn" onClick={() => back()} aria-label="Back">
+            <ChevronLeft size={28} aria-hidden />
+          </button>
           <Link className="btn btn--small" to={`/habits/${habit.id}/edit`}>
-            <Pencil size={15} aria-hidden /> Edit
+            <Pencil size={16} aria-hidden /> Edit
           </Link>
-        }
-      />
-      <header className="detail__head">
-        <span className="detail__badge" data-kind={habit.kind} aria-hidden>
-          {badge(habit)}
-        </span>
-        <div>
-          <h1>{habit.name}</h1>
-          <p className="muted">
-            {capital(facts.join(', '))}
-            {archived ? '. Archived' : ''}
-          </p>
         </div>
+        <span className="cover__icon">
+          <HabitIcon habit={habit} size={40} />
+        </span>
+        <h1>{habit.name}</h1>
+        <p>
+          {capital(facts.join(', '))}
+          {archived ? '. Archived' : ''}
+        </p>
+        <dl>
+          <div>
+            <dt>Streak</dt>
+            <dd>
+              {row.streak.current} <small>{unit(row.streak.current)}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Best</dt>
+            <dd>
+              {row.streak.longest} <small>{unit(row.streak.longest)}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>This month</dt>
+            <dd>{row.rate30 < 0 ? '–' : pct(row.rate30)}</dd>
+          </div>
+          <div>
+            <dt>{quit ? 'Good days' : 'Times done'}</dt>
+            <dd>{row.totalDone}</dd>
+          </div>
+        </dl>
       </header>
-      {habit.description ? <p className="detail__why">{habit.description}</p> : null}
 
       {archived ? null : (
-        <ul className="habits detail__today">
-          <HabitCard view={view} today={today} title="Today" />
+        <ul className="rows detail__today" aria-label="Today">
+          <HabitRow view={view} today={today} plain />
         </ul>
       )}
-
-      <dl className="figures">
-        <div className="figure">
-          <dt>{quit ? 'Clean streak' : 'Streak'}</dt>
-          <dd>
-            {row.streak.current}
-            <small>{streakLabel(row.streak.current, row.streak.unit).split(' ')[1]}</small>
-          </dd>
-        </div>
-        <div className="figure">
-          <dt>Best streak</dt>
-          <dd>
-            {row.streak.longest}
-            <small>{streakLabel(row.streak.longest, row.streak.unit).split(' ')[1]}</small>
-          </dd>
-        </div>
-        <div className="figure">
-          <dt>Last 30 days</dt>
-          <dd>{row.rate30 < 0 ? '–' : pct(row.rate30)}</dd>
-        </div>
-        <div className="figure">
-          <dt>{quit ? 'Clean days' : 'Times done'}</dt>
-          <dd>{row.totalDone}</dd>
-        </div>
-      </dl>
+      {habit.description ? <p className="detail__why">{habit.description}</p> : null}
 
       <div className="columns">
         <Forecast model={model} habit={habit} archived={archived} />
@@ -122,7 +120,7 @@ function Detail({ model, habit }: { model: Model; habit: Habit }) {
         <Notes model={model} habit={habit} />
       </div>
 
-      <div className="row-actions">
+      <div className="actions actions--center">
         {archived ? (
           <button className="btn" onClick={() => archiveHabit(habit, null)}>
             <Undo2 size={16} aria-hidden /> Restore
@@ -177,17 +175,17 @@ function Forecast({ model, habit, archived }: { model: Model; habit: Habit; arch
   const quit = habit.kind === 'quit'
 
   let verdict: string
-  if (row.strength >= AUTOMATIC && chosen >= AUTOMATIC) verdict = 'It already runs on its own. Keep this up and it stays that way.'
-  else if (reach && reach > today) verdict = `Automatic around ${dateWithYear(reach, today)}.`
+  if (row.strength >= AUTOMATIC && chosen >= AUTOMATIC) verdict = 'It mostly runs on its own already. Keep this up and it stays that way.'
+  else if (reach && reach > today) verdict = `It should run on its own from around ${dateWithYear(reach, today)}.`
   else if (later && later.score < row.strength - 0.02) verdict = `It would fade to about ${pct(later.score)} by ${dateWithYear(later.date, today)}.`
-  else if (later) verdict = `It would level off near ${pct(later.score)}, short of automatic.`
+  else if (later) verdict = `It would settle near ${pct(later.score)}, so it would still take some effort.`
   else verdict = ''
 
   const rows = [...past, ...future.filter((p) => p.date > today)].filter((_, i, all) => i % Math.ceil(all.length / 40) === 0 || i === all.length - 1)
   return (
     <ChartCard
       title={`Strength ${pct(row.strength)}`}
-      note="Grows when you show up, fades slowly when you don’t"
+      note="Grows each time you do it. At 80% it mostly runs on its own"
       table={{ head: ['Day', 'Strength'], rows: rows.map((p) => [`${shortLabel(p.date)}${p.date > today ? ' (forecast)' : ''}`, pct(p.score)]) }}
     >
       {past.length > 1 || future.length > 1 ? (
@@ -199,7 +197,7 @@ function Forecast({ model, habit, archived }: { model: Model; habit: Habit; arch
         <div className="whatif">
           <label>
             <span>
-              {quit ? 'If you stay clean' : 'If you keep it'} <b>{pct(chosen)}</b> of the time
+              {quit ? 'If you stay on track' : 'If you do it'} <b>{pct(chosen)}</b> of the time
               {rate === null && row.rate30 >= 0 ? <span className="muted"> (your pace now)</span> : null}
             </span>
             <input type="range" min={5} max={100} step={5} value={Math.round(chosen * 100)} onChange={(e) => setRate(Number(e.target.value) / 100)} style={{ ['--at' as string]: `${((chosen * 100 - 5) / 95) * 100}%` }} />
@@ -227,8 +225,8 @@ function Weeks({ model, habit }: { model: Model; habit: Habit }) {
   }))
   if (weeks.filter((w) => w.due).length < 2) return null
   return (
-    <ChartCard title="Week by week" note="Share of scheduled days kept" table={{ head: ['Week of', 'Kept', 'Due'], rows: weeks.map((w) => [shortLabel(w.start).slice(4), w.done, w.due]) }}>
-      <Bars bars={bars} max={1} format={pct} grid={[0.5, 1]} tickEvery={3} caption={`${habit.name}, completion for the last 12 weeks`} />
+    <ChartCard title="Week by week" note="How often you did it" table={{ head: ['Week of', 'Done', 'Planned'], rows: weeks.map((w) => [shortLabel(w.start).slice(4), w.done, w.due]) }}>
+      <Bars bars={bars} max={1} format={pct} grid={[0.5, 1]} tickEvery={3} caption={`${habit.name}, share done in the last 12 weeks`} />
     </ChartCard>
   )
 }
@@ -263,8 +261,8 @@ function Patterns({ model, habit }: { model: Model; habit: Habit }) {
   const lift = mood.moodLinks.find((l) => l.habitId === habit.id)
   const energy = mood.energyLinks.find((l) => l.habitId === habit.id)
   const lines: Array<[string, string]> = []
-  if (row.bestWeekday >= 0) lines.push(['Strongest on', `${WEEKDAY_NAMES[row.bestWeekday]}s`])
-  if (row.worstWeekday >= 0) lines.push(['Hardest on', `${WEEKDAY_NAMES[row.worstWeekday]}s`])
+  if (row.bestWeekday >= 0) lines.push(['Best day', `${WEEKDAY_NAMES[row.bestWeekday]}s`])
+  if (row.worstWeekday >= 0) lines.push(['Hardest day', `${WEEKDAY_NAMES[row.worstWeekday]}s`])
   if (row.peakHour >= 0) lines.push(['Usually done around', formatHour(row.peakHour)])
   const compare = (l: MoodLink) => (habit.kind === 'quit' ? `${rating(l.doneAvg)} on track, ${rating(l.missedAvg)} not` : `${rating(l.doneAvg)} with it, ${rating(l.missedAvg)} without`)
   if (lift) lines.push(['Mood', compare(lift)])
@@ -273,7 +271,7 @@ function Patterns({ model, habit }: { model: Model; habit: Habit }) {
   return (
     <section className="card">
       <header className="card__head">
-        <h2>Patterns</h2>
+        <h2>What we noticed</h2>
       </header>
       <dl className="pairs">
         {lines.map(([k, v]) => (
@@ -300,7 +298,7 @@ function Notes({ model, habit }: { model: Model; habit: Habit }) {
         {(all ? notes : notes.slice(0, 5)).map((e) => (
           <li key={e.id}>
             <button onClick={() => openSheet({ kind: 'day', habitId: habit.id, day: parseDay(e.date) })}>
-              <span className="muted small">{shortLabel(parseDay(e.date))}</span>
+              <small>{shortLabel(parseDay(e.date))}</small>
               {e.note}
             </button>
           </li>

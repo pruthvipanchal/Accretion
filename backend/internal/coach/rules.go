@@ -47,13 +47,6 @@ func FormatHour(h int) string {
 	}
 }
 
-func label(h domain.HabitStats) string {
-	if h.Emoji != "" {
-		return h.Emoji + " " + h.Name
-	}
-	return h.Name
-}
-
 // Rules derives insights from analytics and progression. It is pure and
 // deterministic so it can run on every request.
 func Rules(an domain.Analytics, profile domain.Profile) []Insight {
@@ -91,7 +84,7 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 		}
 		add(Insight{ID: "risk-" + h.ID, Kind: "streak_risk", Icon: "🔥", HabitID: h.ID, Priority: 90 + min(h.Streak.Current, 50)/10,
 			Title: fmt.Sprintf("Keep your %d-day streak alive", h.Streak.Current),
-			Body:  fmt.Sprintf("%s is still open today. Even a two-minute version counts.", label(h))})
+			Body:  fmt.Sprintf("%s is still open today. Even a two-minute version counts.", h.Name)})
 	}
 
 	// Weekly/monthly goals running out of time.
@@ -216,7 +209,7 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 		timing++
 		add(Insight{ID: "timing-" + h.ID, Kind: "timing", Icon: "⏰", HabitID: h.ID, Priority: 40,
 			Title: fmt.Sprintf("%s fits around %s", h.Name, FormatHour(h.PeakHour)),
-			Body:  fmt.Sprintf("You usually complete %s around %s. A reminder just before makes it automatic.", label(h), FormatHour(h.PeakHour))})
+			Body:  fmt.Sprintf("You usually complete %s around %s. A reminder just before makes it automatic.", h.Name, FormatHour(h.PeakHour))})
 	}
 
 	// Struggling habits.
@@ -242,7 +235,7 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 	}
 	if best != nil {
 		add(Insight{ID: "milestone-" + best.ID, Kind: "milestone", Icon: best.Icon, Priority: 30,
-			Title: fmt.Sprintf("%d to go for %s", best.Goal-best.Progress, best.Title),
+			Title: "Close to a milestone: " + best.Title,
 			Body:  fmt.Sprintf("%s. You're at %d of %d.", best.Description, best.Progress, best.Goal)})
 	}
 
@@ -269,7 +262,7 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 	if mood.Last30Days == 0 && oldest >= 14 {
 		add(Insight{ID: "mood-start", Kind: "mood_start", Icon: "🙂", Priority: 15,
 			Title: "Which habits go with your good days?",
-			Body:  "Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days."})
+			Body:  "Tap a face on Today once a day. After a couple of weeks, Progress shows which habits line up with your better days."})
 	}
 
 	// A gentle default so active users always see something useful.
@@ -283,11 +276,11 @@ func Rules(an domain.Analytics, profile domain.Profile) []Insight {
 	case open > 0:
 		add(Insight{ID: "open-today", Kind: "open_today", Icon: "🪐", Priority: 10,
 			Title: fmt.Sprintf("%d habit%s still open today", open, plural(open)),
-			Body:  "Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional."})
+			Body:  "Small and often beats big and rare."})
 	case len(out) == 0:
 		add(Insight{ID: "all-done", Kind: "all_done", Icon: "✨", Priority: 10,
 			Title: "Everything due today is done",
-			Body:  "Rest is part of the orbit. See you tomorrow."})
+			Body:  "Rest counts too. See you tomorrow."})
 	}
 
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Priority > out[j].Priority })

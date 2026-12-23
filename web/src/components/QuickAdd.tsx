@@ -1,25 +1,26 @@
-import { Bell, CalendarDays, CornerDownRight, Repeat, SlidersHorizontal, Sun, Target } from 'lucide-react'
+import { ArrowUpLeft, Ban, Bell, CalendarDays, CornerDownRight, SlidersHorizontal, Sun, Target } from 'lucide-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import { deleteHabit, newHabit, saveHabit, sortKey } from '../db/repo'
 import type { Habit } from '../engine/types'
-import { useModel } from '../hooks/useData'
+import { type Model, useModel } from '../hooks/useData'
 import { DAYPARTS } from '../lib/day'
 import { describeSchedule, describeTarget } from '../lib/format'
+import { freeHue } from '../lib/hues'
 import { type Draft, parseHabitText, timeLabel } from '../lib/parse'
 import { navigate } from '../lib/router'
 import { buzz, closeSheet, toast } from '../lib/ui'
-import { badge } from './HabitCard'
-import { Ring } from './Ring'
+import { Badge } from './HabitIcon'
 import { Sheet } from './Sheet'
 
 const EXAMPLES = ['Read 20 pages every weekday at 9pm', 'Gym 3x a week', 'Meditate 10 min every morning', 'No phone in bed', 'Max 2 coffees a day', 'Call mom every Sunday']
 
-/** Saves a new habit and offers a way back. */
-export async function addHabit(habits: readonly Habit[], draft: Draft): Promise<void> {
-  const habit = newHabit(draft, sortKey(habits, draft.stackAfter))
+/** Saves a new habit in a colour of its own and offers a way back. */
+export async function addHabit(model: Model, draft: Draft): Promise<void> {
+  const color = freeHue(draft, model.active.map((h) => model.hues.get(h.id)!)).hex
+  const habit = newHabit({ ...draft, color }, sortKey(model.habits, draft.stackAfter))
   await saveHabit(habit)
   buzz()
-  toast(`${habit.name} added`, { icon: habit.emoji, action: { label: 'Undo', run: () => void deleteHabit(habit.id) } })
+  toast(`${habit.name} added`, { action: { label: 'Undo', run: () => void deleteHabit(habit.id) } })
 }
 
 /** What was understood, as the chips under the preview. */
@@ -53,8 +54,8 @@ export function DraftFacts({ draft, habits }: { draft: Draft; habits: readonly H
         </li>
       ) : null}
       {draft.kind === 'quit' ? (
-        <li className="facts--ice">
-          <Repeat size={14} aria-hidden /> Quit or limit
+        <li>
+          <Ban size={14} aria-hidden /> Quit or limit
         </li>
       ) : null}
     </ul>
@@ -71,11 +72,11 @@ export function QuickAdd({ text: initial = '', onClose }: { text?: string; onClo
     e.preventDefault()
     if (!draft || !model) return
     onClose()
-    await addHabit(model.habits, draft)
+    await addHabit(model, draft)
   }
 
   return (
-    <Sheet title="New habit" subtitle="Say it in your own words" onClose={onClose}>
+    <Sheet title="New habit" subtitle="Write it the way you would say it" onClose={onClose}>
       <form onSubmit={submit}>
         <input
           className="input input--big"
@@ -91,37 +92,38 @@ export function QuickAdd({ text: initial = '', onClose }: { text?: string; onClo
         <div aria-live="polite">
           {draft ? (
             <div className="preview">
-              <Ring value={draft.kind === 'quit' ? 1 : 0.7} tone={draft.kind === 'quit' ? 'ice' : 'amber'}>
-                {badge(draft)}
-              </Ring>
+              <Badge habit={draft} hue={freeHue(draft, model ? model.active.map((h) => model.hues.get(h.id)!) : [])} size={56} solid />
               <div>
                 <strong>{draft.name}</strong>
                 <DraftFacts draft={draft} habits={habits} />
               </div>
             </div>
           ) : (
-            <div className="examples">
+            <ul className="examples">
               {EXAMPLES.map((x) => (
-                <button key={x} type="button" className="chip" onClick={() => setText(x)}>
-                  {x}
-                </button>
+                <li key={x}>
+                  <button type="button" onClick={() => setText(x)}>
+                    {x}
+                    <ArrowUpLeft size={18} aria-hidden />
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
-        <div className="row-actions">
-          <button className="btn btn--primary btn--block" type="submit" disabled={!draft}>
+        <div className="actions actions--stack">
+          <button className="btn btn--primary" type="submit" disabled={!draft}>
             Add habit
           </button>
           <button
-            className="btn btn--ghost btn--block"
+            className="btn btn--quiet"
             type="button"
             onClick={() => {
               closeSheet()
               navigate(`/habits/new${text.trim() ? `?q=${encodeURIComponent(text.trim())}` : ''}`)
             }}
           >
-            <SlidersHorizontal size={16} aria-hidden /> {draft ? 'Adjust the details' : 'Use the full form'}
+            <SlidersHorizontal size={16} aria-hidden /> {draft ? 'Change the details' : 'Fill in a form instead'}
           </button>
         </div>
       </form>

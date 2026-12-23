@@ -32,6 +32,9 @@ export interface Habit {
   sortOrder: number
 }
 
+/** What decides whether a day counts: all a device needs to know to work out a habit's days. */
+export type Rules = Pick<Habit, 'kind' | 'target' | 'schedule' | 'startDate' | 'archivedOn'>
+
 export interface Entry {
   id: string
   habitId: string

@@ -25,8 +25,6 @@ export function formatHour(h: number): string {
   return `${h - 12} PM`
 }
 
-const label = (h: HabitStats) => (h.emoji ? `${h.emoji} ${h.name}` : h.name)
-
 export function rules(an: Analytics, profile: Profile): Insight[] {
   const out: Insight[] = []
   const active = an.habits.filter((h) => !h.archived)
@@ -58,7 +56,7 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
       habitId: h.id,
       priority: 90 + Math.floor(Math.min(h.streak.current, 50) / 10),
       title: `Keep your ${h.streak.current}-day streak alive`,
-      body: `${label(h)} is still open today. Even a two-minute version counts.`,
+      body: `${h.name} is still open today. Even a two-minute version counts.`,
     })
   }
 
@@ -213,7 +211,7 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
       habitId: h.id,
       priority: 40,
       title: `${h.name} fits around ${formatHour(h.peakHour)}`,
-      body: `You usually complete ${label(h)} around ${formatHour(h.peakHour)}. A reminder just before makes it automatic.`,
+      body: `You usually complete ${h.name} around ${formatHour(h.peakHour)}. A reminder just before makes it automatic.`,
     })
   }
 
@@ -244,7 +242,7 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
       kind: 'milestone',
       icon: best.icon,
       priority: 30,
-      title: `${best.goal - best.progress} to go for ${best.title}`,
+      title: `Close to a milestone: ${best.title}`,
       body: `${best.description}. You're at ${best.progress} of ${best.goal}.`,
     })
   }
@@ -273,7 +271,7 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
       icon: '🙂',
       priority: 15,
       title: 'Which habits go with your good days?',
-      body: 'Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days.',
+      body: 'Tap a face on Today once a day. After a couple of weeks, Progress shows which habits line up with your better days.',
     })
   }
 
@@ -285,10 +283,10 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
       icon: '🪐',
       priority: 10,
       title: `${open} habit${open === 1 ? '' : 's'} still open today`,
-      body: 'Every check-in is a grain of dust joining the disk. Small and consistent beats big and occasional.',
+      body: 'Small and often beats big and rare.',
     })
   } else if (out.length === 0) {
-    out.push({ id: 'all-done', kind: 'all_done', icon: '✨', priority: 10, title: 'Everything due today is done', body: 'Rest is part of the orbit. See you tomorrow.' })
+    out.push({ id: 'all-done', kind: 'all_done', icon: '✨', priority: 10, title: 'Everything due today is done', body: 'Rest counts too. See you tomorrow.' })
   }
 
   // Stable sort by priority, highest first; keep the eight most important.

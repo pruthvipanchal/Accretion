@@ -24,9 +24,8 @@ export function Account() {
   if (__DEMO__) {
     return (
       <>
-        <TopBar showBack right={<span />} />
-        <h1>Accounts live in the app</h1>
-        <p className="muted lead">This page is a sample with made-up data, so there is nothing to sign in to. In the app, a free account backs up your habits and keeps every device in step.</p>
+        <TopBar showBack title="Account" />
+        <p className="intro">This page is a sample with made-up data, so there is nothing to sign in to. In the app, a free account backs up your habits and keeps every device in step.</p>
       </>
     )
   }
@@ -34,10 +33,9 @@ export function Account() {
   if (user) {
     return (
       <>
-        <TopBar showBack right={<span />} />
-        <h1>You’re signed in</h1>
-        <p className="muted lead">{user.email}. Your habits sync automatically.</p>
-        <div className="row-actions">
+        <TopBar showBack title="You’re signed in" />
+        <p className="intro">{user.email}. Your habits sync automatically.</p>
+        <div className="actions actions--stack">
           <button className="btn btn--primary" onClick={() => navigate('/')}>
             Back to today
           </button>
@@ -79,19 +77,18 @@ export function Account() {
 
   return (
     <>
-      <TopBar showBack right={<span />} />
-      <h1>{mode === 'signup' ? 'Back up your habits' : 'Welcome back'}</h1>
-      <p className="muted lead">
+      <TopBar showBack title={mode === 'signup' ? 'Back up your habits' : 'Welcome back'} />
+      <p className="intro">
         {ended
           ? 'Your session ended. Sign in again to keep syncing; nothing on this device was lost.'
           : 'Everything you log on this device comes with you. Accretion works offline and syncs when you are back online.'}
       </p>
       {ended ? null : (
-        <div className="segmented" role="group" aria-label="Account">
-          <button className="chip" aria-pressed={mode === 'signup'} onClick={() => setMode('signup')}>
+        <div className="switch" role="group" aria-label="Account">
+          <button aria-pressed={mode === 'signup'} onClick={() => setMode('signup')}>
             Create account
           </button>
-          <button className="chip" aria-pressed={mode === 'signin'} onClick={() => setMode('signin')}>
+          <button aria-pressed={mode === 'signin'} onClick={() => setMode('signin')}>
             Sign in
           </button>
         </div>
@@ -125,12 +122,12 @@ export function Account() {
             {error}
           </p>
         ) : null}
-        <div className="row-actions">
-          <button className="btn btn--primary btn--block" type="submit" disabled={busy}>
+        <div className="actions actions--stack">
+          <button className="btn btn--primary" type="submit" disabled={busy}>
             {busy ? 'One moment' : mode === 'signup' ? 'Create account' : 'Sign in'}
           </button>
           {ended ? (
-            <button className="btn btn--ghost btn--block" type="button" onClick={switchAccount}>
+            <button className="btn btn--quiet" type="button" onClick={switchAccount}>
               Use another account
             </button>
           ) : null}

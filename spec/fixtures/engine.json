@@ -86,7 +86,7 @@
         },
         "level": {
           "level": 1,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 73,
           "floorXp": 0,
           "nextXp": 100,
@@ -306,7 +306,7 @@
         },
         "level": {
           "level": 1,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 77,
           "floorXp": 0,
           "nextXp": 100,
@@ -508,7 +508,7 @@
         },
         "level": {
           "level": 1,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 20,
           "floorXp": 0,
           "nextXp": 100,
@@ -743,7 +743,7 @@
         },
         "level": {
           "level": 1,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 87,
           "floorXp": 0,
           "nextXp": 100,
@@ -987,7 +987,7 @@
         },
         "level": {
           "level": 3,
-          "title": "Pebble",
+          "title": "Starter",
           "xp": 307,
           "floorXp": 300,
           "nextXp": 600,
@@ -1239,7 +1239,7 @@
         },
         "level": {
           "level": 2,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 135,
           "floorXp": 100,
           "nextXp": 300,
@@ -1479,7 +1479,7 @@
         },
         "level": {
           "level": 2,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 135,
           "floorXp": 100,
           "nextXp": 300,
@@ -1699,7 +1699,7 @@
         },
         "level": {
           "level": 1,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 95,
           "floorXp": 0,
           "nextXp": 100,
@@ -1940,7 +1940,7 @@
         },
         "level": {
           "level": 2,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 147,
           "floorXp": 100,
           "nextXp": 300,
@@ -2145,7 +2145,7 @@
         },
         "level": {
           "level": 1,
-          "title": "Stardust",
+          "title": "Newcomer",
           "xp": 31,
           "floorXp": 0,
           "nextXp": 100,
@@ -5625,7 +5625,7 @@
         },
         "level": {
           "level": 10,
-          "title": "Protoplanet",
+          "title": "Steady",
           "xp": 4928,
           "floorXp": 4500,
           "nextXp": 5500,
@@ -6769,7 +6769,7 @@
         },
         "level": {
           "level": 7,
-          "title": "Planetesimal",
+          "title": "Regular",
           "xp": 2131,
           "floorXp": 2100,
           "nextXp": 2800,
@@ -8009,7 +8009,7 @@
         },
         "level": {
           "level": 7,
-          "title": "Planetesimal",
+          "title": "Regular",
           "xp": 2251,
           "floorXp": 2100,
           "nextXp": 2800,
@@ -9631,7 +9631,7 @@
         },
         "level": {
           "level": 4,
-          "title": "Pebble",
+          "title": "Starter",
           "xp": 731,
           "floorXp": 600,
           "nextXp": 1000,
@@ -11607,7 +11607,7 @@
         },
         "level": {
           "level": 7,
-          "title": "Planetesimal",
+          "title": "Regular",
           "xp": 2119,
           "floorXp": 2100,
           "nextXp": 2800,

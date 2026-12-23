@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { MONTH_SHORT, WEEKDAY_SHORT, dayOfMonth, formatDay, monthOf, monthStart, nextMonthStart, shortLabel, weekStartOf } from '../engine/date'
+import { MONTH_NAMES, WEEKDAY_NAMES, dayOfMonth, formatDay, monthOf, monthStart, nextMonthStart, shortLabel, weekStartOf } from '../engine/date'
 import { credit, startOf, statusOn } from '../engine/evaluate'
 import type { DayStatus, Habit } from '../engine/types'
 import type { Model } from '../hooks/useData'
@@ -26,7 +26,7 @@ export function MonthCalendar({ model, habit }: { model: Model; habit: Habit }) 
           <ChevronLeft size={22} aria-hidden />
         </button>
         <strong aria-live="polite">
-          {MONTH_SHORT[monthOf(month)]} {formatDay(month).slice(0, 4)}
+          {MONTH_NAMES[monthOf(month)]} {formatDay(month).slice(0, 4)}
         </strong>
         <button className="icon-btn" onClick={() => setMonth(next)} disabled={next > today} aria-label="Next month">
           <ChevronRight size={22} aria-hidden />
@@ -35,7 +35,7 @@ export function MonthCalendar({ model, habit }: { model: Model; habit: Habit }) 
       <div className="calendar__grid">
         {Array.from({ length: 7 }, (_, i) => (
           <span key={i} className="calendar__dow" aria-hidden>
-            {WEEKDAY_SHORT[(weekStart + i) % 7]}
+            {WEEKDAY_NAMES[(weekStart + i) % 7][0]}
           </span>
         ))}
         {Array.from({ length: lead }, (_, i) => (
@@ -62,7 +62,7 @@ export function MonthCalendar({ model, habit }: { model: Model; habit: Habit }) 
           )
         })}
       </div>
-      <p className="muted small">Tap a day to log it, rest it or add a note.</p>
+      <p className="muted small">Tap a day to change it or add a note.</p>
     </div>
   )
 }

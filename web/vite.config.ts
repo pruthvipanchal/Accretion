@@ -26,15 +26,15 @@ export default defineConfig({
       manifest: {
         name: 'Accretion',
         short_name: 'Accretion',
-        description: 'A habit tracker where small daily actions accrete into something massive.',
-        theme_color: '#111a2b',
-        background_color: '#111a2b',
+        description: 'A habit tracker with one ring for your day, on your phone and your watch.',
+        theme_color: '#000000',
+        background_color: '#000000',
         display: 'standalone',
         start_url: '/',
         scope: '/',
         shortcuts: [
           { name: 'New habit', url: '/?add', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
-          { name: 'Insights', url: '/insights', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Progress', url: '/progress', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
         ],
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },

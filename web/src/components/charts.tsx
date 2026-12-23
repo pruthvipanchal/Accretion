@@ -111,9 +111,9 @@ function Tip({ x, y, children }: { x: number; y: number; children: string }) {
 export function heatColor(ratio: number, due: number): string {
   if (due === 0) return 'var(--heat-none)'
   if (ratio <= 0) return 'var(--heat-0)'
-  if (ratio <= 0.2) return 'var(--heat-1)'
-  if (ratio <= 0.4) return 'var(--heat-2)'
-  if (ratio <= 0.6) return 'var(--heat-3)'
+  if (ratio <= 0.4) return 'var(--heat-1)'
+  if (ratio <= 0.6) return 'var(--heat-2)'
+  if (ratio <= 0.8) return 'var(--heat-3)'
   if (ratio < 1) return 'var(--heat-4)'
   return 'var(--heat-5)'
 }
@@ -354,7 +354,7 @@ export function StrengthChart({ past, future, rate, caption }: { past: ScorePoin
             <path d={solid} className="line" />
             {future.length > 1 ? <path d={ahead} className="line line--ahead" /> : null}
             <text x={labelX} y={labelY} className="goal__label">
-              Automatic, {pct(AUTOMATIC)}
+              Runs on its own
             </text>
             {chosen ? <line x1={x(chosen.date)} x2={x(chosen.date)} y1={top} y2={base} className="cross" /> : null}
             <circle cx={x((chosen ?? now).date)} cy={y((chosen ?? now).score)} r={5} className="dot" />
@@ -422,12 +422,12 @@ export function RatingChart({ points, from, to, words, caption }: { points: Arra
               <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r={2.5} className="speck" />
             ))}
             {runs.map((r) => (
-              <path key={r[0].date} d={line(r.map((p) => [x(p.date), y(p.value)]))} className="line line--nebula" />
+              <path key={r[0].date} d={line(r.map((p) => [x(p.date), y(p.value)]))} className="line line--mood" />
             ))}
             {chosen ? (
               <>
                 <line x1={x(chosen.date)} x2={x(chosen.date)} y1={top} y2={base} className="cross" />
-                <circle cx={x(chosen.date)} cy={y(chosen.value)} r={5} className="dot dot--nebula" />
+                <circle cx={x(chosen.date)} cy={y(chosen.value)} r={5} className="dot dot--mood" />
               </>
             ) : null}
           </svg>

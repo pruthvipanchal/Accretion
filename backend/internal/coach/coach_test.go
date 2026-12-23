@@ -53,7 +53,7 @@ func TestRulesPrioritiseOpenStreaks(t *testing.T) {
 	if !strings.Contains(kinds["weak_day"].Title, "Monday") || !strings.Contains(kinds["timing"].Title, "9 PM") {
 		t.Errorf("weekday/timing = %+v / %+v", kinds["weak_day"], kinds["timing"])
 	}
-	if !strings.Contains(kinds["milestone"].Title, "Lunar Cycle") {
+	if !strings.Contains(kinds["milestone"].Title, "30 days in a row") {
 		t.Errorf("milestone = %+v", kinds["milestone"])
 	}
 	// Nine rules fire; the cap keeps the eight most important.

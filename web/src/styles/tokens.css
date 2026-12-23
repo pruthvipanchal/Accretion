@@ -1,59 +1,51 @@
 /*
  * Accretion design tokens.
- * Color is data: consistency is drawn as heat. Build habits burn amber, quit
- * habits stay icy blue (the disk's frost line), feelings are nebula pink.
- * Each token carries its light and dark value; the ramps were checked for
- * contrast and color-blind separation against their own card color.
+ * Paper white or true black, one typeface, and colour only for habits: each
+ * habit has its own (see lib/hues.ts), set on an element as --c, --c-ink and
+ * --c-deep. Everything else is ink. Values are light first, then dark.
  */
 :root {
   color-scheme: light dark;
 
-  --page: light-dark(#eff3f9, #111a2b);
-  --page-glow: light-dark(#ffffff, #1a2742);
-  --card: light-dark(#ffffff, #18233a);
-  --well: light-dark(#e4eaf4, #0c1322);
-  --line: light-dark(#d9e1ed, #26334d);
-  --edge: light-dark(#7f8ca5, #66738f); /* outlines of things you can press */
-  --ink: light-dark(#14203a, #ede7da);
-  --muted: light-dark(#53607a, #9aa3b8);
-  --shade: light-dark(rgb(20 32 58 / 0.07), rgb(0 0 0 / 0.18));
+  --page: light-dark(#ffffff, #000000);
+  --card: light-dark(#f5f5f3, #141416);
+  --well: light-dark(#e9e9e6, #242428);
+  --raised: light-dark(#ffffff, #3a3b41);
+  --line: light-dark(#e3e3df, #2a2a2e);
+  --edge: light-dark(#8b8e93, #74777d); /* outlines of things you can press */
+  --ink: light-dark(#101114, #f7f7f8);
+  --muted: light-dark(#5b5f65, #a3a6ac);
+  --solid: light-dark(#101114, #ffffff);
+  --on-solid: light-dark(#ffffff, #0b0b0d);
 
-  --accent: #f2a33a;
-  --on-accent: #1d1206;
-  --amber: light-dark(#d4740c, #f2a33a);
-  --gold: light-dark(#b0580e, #ffd166);
-  --gold-ink: light-dark(#8f5200, #ffd166);
-  --ice: light-dark(#1f7ab8, #5ab0e8);
-  --ice-ink: light-dark(#17608f, #a9d4f2);
-  --ice-fill: light-dark(#a9d8f5, #5ab0e8);
-  --on-ice: #04131f;
-  --ember: light-dark(#cc431b, #e4572e);
-  --ember-ink: light-dark(#b03312, #ff9b7a);
-  --nebula: light-dark(#b83b78, #d4649a);
-  --nebula-fill: light-dark(#f3b4d0, #e79bbf);
-  --nebula-ink: light-dark(#9c2c63, #f5b3cf);
+  /* Where no habit's colour is set. */
+  --c: var(--ink);
+  --c-ink: var(--ink);
+  --c-deep: light-dark(#101114, #2c2d32);
+  --on-c: light-dark(#ffffff, #0b0b0d);
 
-  --chart: light-dark(#cd6e0e, #d08127);
-  --heat-none: light-dark(#f3f6fb, #141d30);
-  --heat-0: light-dark(#dde5f0, #24314d);
-  --heat-1: light-dark(#dd9434, #7a4c1f);
-  --heat-2: light-dark(#cb751a, #a6631f);
-  --heat-3: light-dark(#b0580e, #d08127);
-  --heat-4: light-dark(#8f400a, #f2a33a);
-  --heat-5: light-dark(#6b2b08, #ffd27f);
+  --flame: light-dark(#c4460b, #ff8f52);
+  --good: light-dark(#0b7a3c, #3fd07c);
+  --bad: light-dark(#c62a1c, #ff8073);
+  --mood: light-dark(#b8237f, #f37fc4);
+  --mood-fill: light-dark(#ffc9e6, #f37fc4);
+  --focus: light-dark(#2e6bff, #7fa6ff);
 
-  --tip: light-dark(#14203a, #fff3d6);
-  --on-tip: light-dark(#ffffff, #1d1206);
+  --heat-none: light-dark(#f0f0ed, #17171a);
+  --heat-0: light-dark(#dfdfdb, #2a2a2e);
+  --heat-1: light-dark(#c9cbcb, #43444a);
+  --heat-2: light-dark(#afb1b4, #5b5d64);
+  --heat-3: light-dark(#92959a, #777981);
+  --heat-4: light-dark(#6d7075, #9a9ca4);
+  --heat-5: light-dark(#101114, #ffffff);
 
-  --font-display: 'Big Shoulders Display Variable', 'Arial Narrow', sans-serif;
-  --font-text: 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
-
-  --gutter: clamp(16px, 4.6vw, 24px);
+  --font: 'Sofia Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --gutter: clamp(16px, 5vw, 24px);
   --column: 560px;
-  --tabbar: 64px;
-  --round-s: 12px;
-  --round-m: 20px;
-  --round-l: 26px;
+  --tabbar: 66px;
+  --round-s: 14px;
+  --round: 22px;
+  --round-l: 30px;
   --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

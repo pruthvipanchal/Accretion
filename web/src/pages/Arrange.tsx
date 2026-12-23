@@ -1,12 +1,13 @@
 import { ArrowDown, ArrowUp, GripVertical, Undo2 } from 'lucide-react'
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
-import { badge } from '../components/HabitCard'
+import { HabitIcon } from '../components/HabitIcon'
 import { TopBar } from '../components/Shell'
 import { archiveHabit, moveHabit } from '../db/repo'
 import type { Daypart, Habit } from '../engine/types'
 import { useModel } from '../hooks/useData'
-import { DAYPARTS } from '../lib/day'
+import { DAYPARTS, hueOf } from '../lib/day'
 import { describeSchedule } from '../lib/format'
+import { paint } from '../lib/hues'
 import { Link } from '../lib/router'
 import { buzz, openSheet } from '../lib/ui'
 
@@ -107,8 +108,8 @@ export function Arrange() {
   const archived = model.habits.filter((h) => h.archivedOn && !habits.includes(h))
   return (
     <>
-      <TopBar showBack title="Arrange" right={<span />} />
-      <p className="muted">Drag habits into the order and part of the day you do them.</p>
+      <TopBar showBack title="Arrange" />
+      <p className="intro">Drag habits into the order you do them. The ring and your watch follow it.</p>
       {habits.length ? (
         <ul className="arrange" ref={list} data-dragging={drag ? '' : undefined}>
           {rows.map((r, i) =>
@@ -117,11 +118,11 @@ export function Arrange() {
                 <button className="arrange__grip" onPointerDown={(e) => start(e, i, r.habit.id)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} aria-hidden tabIndex={-1}>
                   <GripVertical size={20} />
                 </button>
-                <Link to={`/habits/${r.habit.id}`}>
-                  <span aria-hidden>{badge(r.habit)}</span>
+                <Link to={`/habits/${r.habit.id}`} style={paint(hueOf(model, r.habit.id))}>
+                  <HabitIcon habit={r.habit} />
                   <span>
                     {r.habit.name}
-                    <span className="muted small">{describeSchedule(r.habit.schedule)}</span>
+                    <small>{describeSchedule(r.habit.schedule)}</small>
                   </span>
                 </Link>
                 <button className="icon-btn" onClick={() => drop(rows, i, i - 1)} disabled={i <= 1} aria-label={`Move ${r.habit.name} up`}>
@@ -141,7 +142,7 @@ export function Arrange() {
       ) : (
         <div className="empty">
           <h2>No active habits</h2>
-          <div className="row-actions">
+          <div className="actions actions--center">
             <button className="btn btn--primary" onClick={() => openSheet({ kind: 'add' })}>
               Add a habit
             </button>
@@ -150,12 +151,13 @@ export function Arrange() {
       )}
       {archived.length ? (
         <section className="group">
-          <h2 className="group__head">Archived</h2>
-          <ul className="resting">
+          <h2>Archived</h2>
+          <ul className="quiet">
             {archived.map((h) => (
               <li key={h.id}>
-                <Link to={`/habits/${h.id}`}>
-                  <span aria-hidden>{badge(h)}</span> {h.name}
+                <Link to={`/habits/${h.id}`} style={paint(hueOf(model, h.id))}>
+                  <HabitIcon habit={h} size={20} />
+                  <span>{h.name}</span>
                 </Link>
                 <button className="btn btn--small" onClick={() => archiveHabit(h, null)} aria-label={`Restore ${h.name}`}>
                   <Undo2 size={15} aria-hidden /> Restore

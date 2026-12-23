@@ -37,9 +37,9 @@ export function actionFor(insight: Insight, model: Model): CoachAction | null {
     case 'weak_day':
     case 'momentum':
     case 'mood_up':
-      return go('See the pattern', '/insights')
+      return go('See the pattern', '/progress')
     case 'milestone':
-      return go('See milestones', '/profile')
+      return go('See milestones', '/me')
     case 'mood_low':
       return restToday(model)
   }
@@ -53,7 +53,7 @@ export function actionFor(insight: Insight, model: Model): CoachAction | null {
       const pair = model.analytics.correlations.find((c) => insight.id === `pair-${c.a}-${c.b}`)
       const first = model.habits.find((h) => h.id === pair?.a)
       // Only things you do can follow each other; a limit has no moment of its own.
-      if (!first || first.kind === 'quit' || habit.kind === 'quit' || habit.stackAfter === first.id || first.stackAfter === habit.id) return go('See the pattern', '/insights')
+      if (!first || first.kind === 'quit' || habit.kind === 'quit' || habit.stackAfter === first.id || first.stackAfter === habit.id) return go('See the pattern', '/progress')
       return change(`Do it right after ${first.name}`, habit, { stackAfter: first.id }, `${habit.name} now follows ${first.name}`)
     }
     case 'timing': {

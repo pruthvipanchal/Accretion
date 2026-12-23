@@ -103,17 +103,17 @@ export interface Level {
 export const xpForLevel = (l: number) => 50 * l * (l - 1)
 
 export const LEVEL_TITLES: ReadonlyArray<{ from: number; title: string }> = [
-  { from: 1, title: 'Stardust' },
-  { from: 3, title: 'Pebble' },
-  { from: 5, title: 'Planetesimal' },
-  { from: 8, title: 'Protoplanet' },
-  { from: 11, title: 'Moon' },
-  { from: 15, title: 'Planet' },
-  { from: 20, title: 'Gas Giant' },
-  { from: 25, title: 'Star' },
-  { from: 32, title: 'Supergiant' },
-  { from: 40, title: 'Galaxy' },
-  { from: 50, title: 'Supercluster' },
+  { from: 1, title: 'Newcomer' },
+  { from: 3, title: 'Starter' },
+  { from: 5, title: 'Regular' },
+  { from: 8, title: 'Steady' },
+  { from: 11, title: 'Committed' },
+  { from: 15, title: 'Consistent' },
+  { from: 20, title: 'Dedicated' },
+  { from: 25, title: 'Expert' },
+  { from: 32, title: 'Master' },
+  { from: 40, title: 'Champion' },
+  { from: 50, title: 'Legend' },
 ]
 
 export function levelFor(xp: number): Level {
@@ -170,18 +170,18 @@ export interface Achievement {
 }
 
 const ACHIEVEMENTS: ReadonlyArray<{ id: string; title: string; description: string; icon: string; goal: number; value: (s: Stats) => number }> = [
-  { id: 'first-light', title: 'First Light', description: 'Complete your first check-in', icon: '🌟', goal: 1, value: (s) => s.totalCheckins },
-  { id: 'ignition', title: 'Ignition', description: 'Reach a 3-day streak', icon: '🔥', goal: 3, value: (s) => s.longestStreak },
-  { id: 'full-orbit', title: 'Full Orbit', description: 'Keep a 7-day streak', icon: '🪐', goal: 7, value: (s) => s.longestStreak },
-  { id: 'lunar-cycle', title: 'Lunar Cycle', description: 'Keep a 30-day streak', icon: '🌕', goal: 30, value: (s) => s.longestStreak },
-  { id: 'perihelion', title: 'Perihelion', description: 'Keep a 100-day streak', icon: '☀️', goal: 100, value: (s) => s.longestStreak },
-  { id: 'solar-year', title: 'Solar Year', description: 'Keep a 365-day streak', icon: '🌍', goal: 365, value: (s) => s.longestStreak },
-  { id: 'constellation', title: 'Constellation', description: 'Track 5 habits at once', icon: '✨', goal: 5, value: (s) => s.activeHabits },
-  { id: 'alignment', title: 'Alignment', description: 'Complete every habit due in a day', icon: '🎯', goal: 1, value: (s) => s.perfectDays },
-  { id: 'syzygy', title: 'Syzygy', description: 'String together 7 perfect days', icon: '🌌', goal: 7, value: (s) => s.longestPerfectRun },
-  { id: 'accretion-disk', title: 'Accretion Disk', description: 'Log 100 check-ins', icon: '💫', goal: 100, value: (s) => s.totalCheckins },
-  { id: 'critical-mass', title: 'Critical Mass', description: 'Reach 80% strength on a habit', icon: '⚛️', goal: 80, value: (s) => Math.round(s.bestStrength * 100) },
-  { id: 'event-horizon', title: 'Event Horizon', description: 'Log 1,000 check-ins', icon: '🕳️', goal: 1000, value: (s) => s.totalCheckins },
+  { id: 'first-light', title: 'First check-in', description: 'Log a habit for the first time', icon: '🌟', goal: 1, value: (s) => s.totalCheckins },
+  { id: 'ignition', title: '3 days in a row', description: 'Keep any habit for 3 days', icon: '🔥', goal: 3, value: (s) => s.longestStreak },
+  { id: 'full-orbit', title: '7 days in a row', description: 'Keep any habit for a week', icon: '🪐', goal: 7, value: (s) => s.longestStreak },
+  { id: 'lunar-cycle', title: '30 days in a row', description: 'Keep any habit for a month', icon: '🌕', goal: 30, value: (s) => s.longestStreak },
+  { id: 'perihelion', title: '100 days in a row', description: 'Keep any habit for 100 days', icon: '☀️', goal: 100, value: (s) => s.longestStreak },
+  { id: 'solar-year', title: '365 days in a row', description: 'Keep any habit for a whole year', icon: '🌍', goal: 365, value: (s) => s.longestStreak },
+  { id: 'constellation', title: 'Five habits', description: 'Track 5 habits at once', icon: '✨', goal: 5, value: (s) => s.activeHabits },
+  { id: 'alignment', title: 'Perfect day', description: 'Do everything due in one day', icon: '🎯', goal: 1, value: (s) => s.perfectDays },
+  { id: 'syzygy', title: 'Perfect week', description: 'Have 7 perfect days in a row', icon: '🌌', goal: 7, value: (s) => s.longestPerfectRun },
+  { id: 'accretion-disk', title: '100 check-ins', description: 'Log habits 100 times', icon: '💫', goal: 100, value: (s) => s.totalCheckins },
+  { id: 'critical-mass', title: 'Strong habit', description: 'Get one habit to 80% strength', icon: '⚛️', goal: 80, value: (s) => Math.round(s.bestStrength * 100) },
+  { id: 'event-horizon', title: '1,000 check-ins', description: 'Log habits 1,000 times', icon: '🕳️', goal: 1000, value: (s) => s.totalCheckins },
 ]
 
 export function computeAchievements(s: Stats): Achievement[] {

@@ -117,17 +117,17 @@ var LevelTitles = []struct {
 	From  int
 	Title string
 }{
-	{1, "Stardust"},
-	{3, "Pebble"},
-	{5, "Planetesimal"},
-	{8, "Protoplanet"},
-	{11, "Moon"},
-	{15, "Planet"},
-	{20, "Gas Giant"},
-	{25, "Star"},
-	{32, "Supergiant"},
-	{40, "Galaxy"},
-	{50, "Supercluster"},
+	{1, "Newcomer"},
+	{3, "Starter"},
+	{5, "Regular"},
+	{8, "Steady"},
+	{11, "Committed"},
+	{15, "Consistent"},
+	{20, "Dedicated"},
+	{25, "Expert"},
+	{32, "Master"},
+	{40, "Champion"},
+	{50, "Legend"},
 }
 
 // LevelFor converts total XP into a level.
@@ -217,18 +217,18 @@ type achievementDef struct {
 }
 
 var achievementDefs = []achievementDef{
-	{"first-light", "First Light", "Complete your first check-in", "🌟", 1, func(s Stats) int { return s.TotalCheckins }},
-	{"ignition", "Ignition", "Reach a 3-day streak", "🔥", 3, func(s Stats) int { return s.LongestStreak }},
-	{"full-orbit", "Full Orbit", "Keep a 7-day streak", "🪐", 7, func(s Stats) int { return s.LongestStreak }},
-	{"lunar-cycle", "Lunar Cycle", "Keep a 30-day streak", "🌕", 30, func(s Stats) int { return s.LongestStreak }},
-	{"perihelion", "Perihelion", "Keep a 100-day streak", "☀️", 100, func(s Stats) int { return s.LongestStreak }},
-	{"solar-year", "Solar Year", "Keep a 365-day streak", "🌍", 365, func(s Stats) int { return s.LongestStreak }},
-	{"constellation", "Constellation", "Track 5 habits at once", "✨", 5, func(s Stats) int { return s.ActiveHabits }},
-	{"alignment", "Alignment", "Complete every habit due in a day", "🎯", 1, func(s Stats) int { return s.PerfectDays }},
-	{"syzygy", "Syzygy", "String together 7 perfect days", "🌌", 7, func(s Stats) int { return s.LongestPerfectRun }},
-	{"accretion-disk", "Accretion Disk", "Log 100 check-ins", "💫", 100, func(s Stats) int { return s.TotalCheckins }},
-	{"critical-mass", "Critical Mass", "Reach 80% strength on a habit", "⚛️", 80, func(s Stats) int { return int(math.Round(s.BestStrength * 100)) }},
-	{"event-horizon", "Event Horizon", "Log 1,000 check-ins", "🕳️", 1000, func(s Stats) int { return s.TotalCheckins }},
+	{"first-light", "First check-in", "Log a habit for the first time", "🌟", 1, func(s Stats) int { return s.TotalCheckins }},
+	{"ignition", "3 days in a row", "Keep any habit for 3 days", "🔥", 3, func(s Stats) int { return s.LongestStreak }},
+	{"full-orbit", "7 days in a row", "Keep any habit for a week", "🪐", 7, func(s Stats) int { return s.LongestStreak }},
+	{"lunar-cycle", "30 days in a row", "Keep any habit for a month", "🌕", 30, func(s Stats) int { return s.LongestStreak }},
+	{"perihelion", "100 days in a row", "Keep any habit for 100 days", "☀️", 100, func(s Stats) int { return s.LongestStreak }},
+	{"solar-year", "365 days in a row", "Keep any habit for a whole year", "🌍", 365, func(s Stats) int { return s.LongestStreak }},
+	{"constellation", "Five habits", "Track 5 habits at once", "✨", 5, func(s Stats) int { return s.ActiveHabits }},
+	{"alignment", "Perfect day", "Do everything due in one day", "🎯", 1, func(s Stats) int { return s.PerfectDays }},
+	{"syzygy", "Perfect week", "Have 7 perfect days in a row", "🌌", 7, func(s Stats) int { return s.LongestPerfectRun }},
+	{"accretion-disk", "100 check-ins", "Log habits 100 times", "💫", 100, func(s Stats) int { return s.TotalCheckins }},
+	{"critical-mass", "Strong habit", "Get one habit to 80% strength", "⚛️", 80, func(s Stats) int { return int(math.Round(s.BestStrength * 100)) }},
+	{"event-horizon", "1,000 check-ins", "Log habits 1,000 times", "🕳️", 1000, func(s Stats) int { return s.TotalCheckins }},
 }
 
 // ComputeAchievements evaluates every badge against the stats.

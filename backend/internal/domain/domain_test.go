@@ -314,7 +314,7 @@ func TestLevels(t *testing.T) {
 	cases := []struct {
 		xp, level int
 		title     string
-	}{{0, 1, "Stardust"}, {99, 1, "Stardust"}, {100, 2, "Stardust"}, {299, 2, "Stardust"}, {300, 3, "Pebble"}, {1000, 5, "Planetesimal"}, {19000, 20, "Gas Giant"}}
+	}{{0, 1, "Newcomer"}, {99, 1, "Newcomer"}, {100, 2, "Newcomer"}, {299, 2, "Newcomer"}, {300, 3, "Starter"}, {1000, 5, "Regular"}, {19000, 20, "Dedicated"}}
 	for _, c := range cases {
 		l := LevelFor(c.xp)
 		if l.Level != c.level || l.Title != c.title {

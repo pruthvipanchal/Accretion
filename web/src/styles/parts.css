@@ -1,11 +1,9 @@
 /* Pieces that several screens share. */
 
 .card {
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--round-m);
+  padding: 20px;
+  border-radius: var(--round);
   background: var(--card);
-  box-shadow: 0 1px 3px var(--shade);
 }
 
 .card__head {
@@ -13,386 +11,482 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .card__head p {
-  margin-top: 2px;
-  font-size: 0.875rem;
+  margin-top: 3px;
   color: var(--muted);
+  font-size: 0.9375rem;
 }
 
 .card__head .icon-btn {
-  margin: -8px -8px -8px 0;
-}
-
-/* ---- The disk ---------------------------------------------------------- */
-
-/* Space is dark in both themes, so the hero sets its own text colors. */
-.hero {
-  --ink: #ede7da;
-  --muted: #a7b0c4;
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--round-l);
-  background: radial-gradient(110% 85% at 50% 42%, #203052 0%, #111b30 52%, #0a1120 100%);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 6px 22px var(--shade);
-}
-
-.disk {
-  display: block;
-  width: min(100%, 440px);
-  aspect-ratio: 2;
-  margin: 0 auto;
-}
-
-.hero__text {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: -14px;
-  padding: 0 20px 16px;
-}
-
-.hero__text > p:last-child:not(:first-child, .hero__count) {
-  max-width: 24ch;
-  text-align: right;
-  color: var(--muted);
-  font-size: 0.9375rem;
-  line-height: 1.35;
-  text-wrap: balance;
-}
-
-.hero__count {
-  font: 800 2.75rem/0.95 var(--font-display);
-  white-space: nowrap;
-}
-
-.hero__count small {
-  font-size: 1.5rem;
-  font-weight: 650;
+  margin: -10px -10px -10px 0;
   color: var(--muted);
 }
 
-.hero[data-perfect] .hero__count {
-  color: #ffd166;
+/* ---- Icons and rings ------------------------------------------------------ */
+
+.glyph {
+  font-weight: 750;
+  line-height: 1;
 }
 
-.hero[data-perfect] .hero__text > p:last-child {
-  color: #fff3d6;
+.disc {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 14%, var(--page));
+  color: var(--c-ink);
+  transition: background 300ms, color 300ms;
 }
 
-/* ---- Rings ------------------------------------------------------------- */
+.disc[data-solid],
+.row[data-state='done'] .disc {
+  background: var(--c);
+  color: var(--on-c);
+}
 
 .ring {
-  --tone: var(--amber);
   position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
 }
 
-.ring[data-tone='gold'] {
-  --tone: var(--gold);
-}
-
-.ring[data-tone='ice'] {
-  --tone: var(--ice);
-}
-
-.ring[data-tone='ember'] {
-  --tone: var(--ember);
-}
-
-.ring[data-tone='nebula'] {
-  --tone: var(--nebula);
-}
-
-.ring svg {
+.ring > svg:first-child {
   position: absolute;
   inset: 0;
   rotate: -90deg;
 }
 
-.ring circle {
+.ring__track,
+.ring__value {
   fill: none;
 }
 
 .ring__track {
-  stroke: var(--heat-0);
+  stroke: color-mix(in srgb, var(--c) 18%, var(--page));
 }
 
 .ring__value {
-  stroke: var(--tone);
+  stroke: var(--c);
   stroke-linecap: round;
-  transition: stroke-dashoffset 600ms var(--settle), opacity 200ms;
+  transition: stroke-dasharray 600ms var(--settle), opacity 200ms;
 }
 
-.ring__inner {
+/* ---- The dial -------------------------------------------------------------- */
+
+.dial {
+  position: relative;
+  width: min(100%, 348px);
+  margin: 0 auto;
+}
+
+.dial > svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.dial__ticks {
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-opacity: 0.2;
+}
+
+.dial__ticks [data-hour] {
+  stroke-opacity: 0.55;
+}
+
+.dial circle {
+  fill: none;
+}
+
+.dial .piece circle,
+.dial__empty,
+.dial__sweep {
+  stroke-linecap: round;
+}
+
+.piece {
+  transition: opacity 240ms;
+}
+
+.piece[data-dimmed] {
+  opacity: 0.3;
+}
+
+.piece circle {
+  transition: stroke-dasharray 700ms var(--settle), stroke-dashoffset 700ms var(--settle), stroke-width 240ms var(--settle), opacity 200ms;
+}
+
+.piece__track {
+  stroke: color-mix(in srgb, var(--c) 20%, var(--page));
+}
+
+.piece__value {
+  stroke: var(--c);
+}
+
+.dial .piece .piece__dot {
+  fill: color-mix(in srgb, var(--c) 20%, var(--page));
+  transition: fill 300ms, r 240ms var(--settle);
+}
+
+.dial .piece .piece__dot[data-on] {
+  fill: var(--c);
+}
+
+.piece__rest {
+  stroke: var(--edge);
+}
+
+.dial__empty {
+  stroke: var(--card);
+}
+
+.dial__sweep {
+  stroke: #ffffff;
+  stroke-dasharray: 0.1 1;
+  opacity: 0;
+  transform: rotate(-90deg);
+  animation: sweep 1.5s 0.5s cubic-bezier(0.5, 0, 0.3, 1);
+}
+
+.dial__icons {
+  position: absolute;
+  inset: 0;
+}
+
+.dial__icons button {
+  position: absolute;
   display: grid;
   place-items: center;
-  font-size: 1.375rem;
-  line-height: 1;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--c-ink);
+  translate: -50% -50%;
+  transition: background 200ms, color 200ms;
 }
 
-.ring__inner b {
-  font: 750 1.5rem/1 var(--font-display);
+.dial__icons[data-crowded] button {
+  width: 32px;
+  height: 32px;
 }
 
-/* ---- Habits ------------------------------------------------------------ */
+/* Smaller than what a finger can hit, so it stays clear of the ring. */
+.dial__icons button[aria-pressed='true'] {
+  background: radial-gradient(circle, var(--c) 18.5px, transparent 19.2px);
+  color: var(--on-c);
+}
 
-.habits {
+.dial__icons:has([aria-pressed='true']) button:not([aria-pressed='true']) {
+  opacity: 0.55;
+}
+
+.dial__middle {
+  position: absolute;
+  inset: 24%;
   display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.dial__count {
+  font-size: 4.75rem;
+  font-weight: 800;
+  line-height: 0.88;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dial__count small {
+  color: var(--muted);
+  font-size: 2.5rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.dial__caption {
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.dial__word {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.dial__check {
+  animation: pop 420ms var(--settle);
+}
+
+.dial__habit {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 158px;
+  animation: appear 160ms;
+}
+
+.dial__name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 650;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.dial__habit .dial__count {
+  font-size: 3.25rem;
+}
+
+.dial__habit .dial__count[data-long] {
+  font-size: 2.25rem;
+}
+
+.dial__habit .dial__count small {
+  font-size: 0.56em;
+}
+
+.dial__habit .btn {
+  margin-top: 3px;
+}
+
+.dial__add {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.dial__add svg {
+  width: 68px;
+  height: 68px;
+  padding: 15px;
+  border-radius: 50%;
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+/* ---- Habits ---------------------------------------------------------------- */
+
+.group {
+  margin-top: 28px;
+}
+
+.group > h2 {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
   gap: 10px;
 }
 
-.habit {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--round-m);
-  background: var(--card);
-  box-shadow: 0 1px 3px var(--shade);
-  transition: background 300ms, border-color 300ms;
-}
-
-.habit[data-kind='build'][data-state='done'] {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent) 11%, var(--card));
-}
-
-.habit[data-state='skipped'] {
-  border-style: dashed;
-  background: none;
-  box-shadow: none;
-}
-
-.habit__open {
+.row__open {
   display: flex;
   flex: 1;
   align-items: center;
   gap: 14px;
   min-width: 0;
-  min-height: 76px;
-  padding: 11px 0 11px 14px;
+  min-height: 68px;
+  padding: 9px 0;
   border: 0;
-  border-radius: var(--round-m);
+  border-radius: var(--round-s);
   background: none;
   text-align: left;
 }
 
-.habit__text {
+.row__text {
   min-width: 0;
 }
 
-.habit__name {
+.row__name {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
-.habit__meta {
+.row__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 10px;
+  gap: 0 12px;
   margin-top: 2px;
-  font-size: 0.875rem;
   color: var(--muted);
+  font-size: 1rem;
+}
+
+.row__meta [data-over] {
+  color: var(--bad);
+}
+
+.row__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .streak {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
+  color: var(--flame);
   font-weight: 700;
-  color: var(--gold-ink);
 }
 
-.streak--ice {
-  color: var(--ice-ink);
+.row[data-state='skipped'] .disc {
+  background: var(--card);
+  color: var(--muted);
 }
 
-.habit__buttons {
-  display: flex;
-  gap: 8px;
-}
-
-.check,
-.add {
+.log {
   display: grid;
   flex: none;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border: 2px solid var(--edge);
+  width: 50px;
+  height: 50px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   background: none;
-  transition: background 180ms, border-color 180ms, scale 160ms var(--settle);
+  color: var(--c-ink);
+  transition: scale 160ms var(--settle);
 }
 
-.check:active,
-.add:active {
+.log:active {
   scale: 0.9;
 }
 
-.check svg {
+/* An outline you can see is a button, whatever the habit's colour. */
+.log .ring__track {
+  stroke: color-mix(in srgb, var(--edge) 62%, var(--page));
+}
+
+.log .ring {
+  border-radius: 50%;
+  transition: background 220ms;
+}
+
+.log .ring > :not(svg:first-child) {
+  position: relative;
+}
+
+.log b {
+  font-size: 1.0625rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.log[data-done] .ring {
+  background: var(--c);
+  color: var(--on-c);
+  animation: pop 340ms var(--settle);
+}
+
+.log[data-done] .ring > svg:first-child {
   opacity: 0;
 }
 
-.check[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-  animation: pop 320ms var(--settle);
+/* A limited habit is "done" while it stays under, and can still be added to. */
+.log[data-done]:has(b) .ring {
+  background: none;
+  color: inherit;
+  animation: none;
 }
 
-.check[aria-pressed='true'] svg {
+.log[data-done]:has(b) .ring > svg:first-child {
   opacity: 1;
 }
 
-.add {
-  border-color: var(--amber);
-  color: var(--gold-ink);
+.log[data-over] {
+  color: var(--bad);
 }
 
-.add--ice {
-  border-color: var(--ice);
-  color: var(--ice-ink);
+.log[data-over] .ring__track {
+  stroke: var(--bad);
 }
 
-.add b {
-  font: 750 1.1875rem/1 var(--font-display);
-}
-
-.pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1.5px solid var(--edge);
-  border-radius: 999px;
-  background: none;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-.pill--ice {
-  border-color: var(--ice);
-  color: var(--ice-ink);
-}
-
-.pill--ember {
-  border-color: var(--ember);
-  color: var(--ember-ink);
-}
-
-.group {
-  margin-top: 26px;
-}
-
-.group__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 10px;
-  font-size: 1.3125rem;
-}
-
-.group__head span {
-  font: 0.875rem/1 var(--font-text);
-  letter-spacing: 0;
+.row[data-state='skipped'] .log {
   color: var(--muted);
 }
 
-.resting li {
+.quiet li {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid var(--line);
 }
 
-.resting a {
+.quiet a {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
+  min-width: 0;
   min-height: 48px;
+  padding: 4px 12px;
   text-decoration: none;
 }
 
-.resting a .small {
+.quiet a > svg,
+.quiet a > .glyph {
+  color: var(--c-ink);
+}
+
+.quiet a > span:not(.glyph) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet small {
   margin-left: auto;
-}
-
-/* ---- Day strip --------------------------------------------------------- */
-
-.strip {
-  position: relative;
-  display: flex;
-  overflow-x: auto;
-  margin: 14px 0;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: calc(100% / 7);
-  scrollbar-width: none;
-}
-
-.strip::-webkit-scrollbar {
-  display: none;
-}
-
-.strip button {
-  display: grid;
-  flex: 0 0 calc(100% / 7);
-  justify-items: center;
-  gap: 5px;
-  padding: 7px 0 8px;
-  border: 0;
-  border-radius: 16px;
-  background: none;
-  scroll-snap-align: end;
-}
-
-.strip button:focus-visible {
-  outline-offset: -2px;
-}
-
-.strip button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--accent) 22%, var(--card));
-}
-
-.strip__top {
-  font-size: 0.75rem;
   color: var(--muted);
+  white-space: nowrap;
 }
 
-.strip button[aria-pressed='true'] .strip__top {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.strip .ring__inner {
-  font: 700 1.0625rem/1 var(--font-display);
-}
-
-/* ---- Mood -------------------------------------------------------------- */
+/* ---- Mood ------------------------------------------------------------------- */
 
 .mood {
-  padding: 14px 16px;
+  display: block;
+  width: 100%;
+  margin-top: 28px;
+  padding: 18px 14px 14px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--card);
 }
 
-.mood__ask {
-  margin-bottom: 10px;
-  font-size: 1.1875rem;
+.mood h2 {
+  margin: 0 6px 12px;
+  font-size: 1.125rem;
 }
 
 .faces {
@@ -403,18 +497,19 @@
 .faces button {
   display: grid;
   justify-items: center;
-  gap: 4px;
-  padding: 6px 0;
+  gap: 6px;
+  padding: 7px 0;
   border: 0;
   border-radius: var(--round-s);
   background: none;
-  font-size: 0.8125rem;
   color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .faces button[aria-pressed='true'] {
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 750;
 }
 
 .face {
@@ -428,10 +523,10 @@
 }
 
 .face__skin {
-  fill: color-mix(in srgb, var(--nebula) 12%, var(--card));
-  stroke: color-mix(in srgb, var(--nebula) 55%, var(--edge));
-  stroke-width: 1.6;
-  transition: fill 200ms;
+  fill: var(--page);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+  transition: fill 200ms, stroke 200ms;
 }
 
 .face__eye {
@@ -443,54 +538,54 @@
   stroke: var(--ink);
   stroke-width: 2.1;
   stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.face__line--open {
+  fill: var(--ink);
+}
+
+.faces button[aria-pressed='true'] .face,
+.mood--set .face,
+.figures__mood .face {
+  --ink: #2b0a1d;
 }
 
 .faces button[aria-pressed='true'] .face__skin,
 .mood--set .face__skin,
-.figure__mood .face__skin {
-  fill: var(--nebula-fill);
-  stroke: var(--nebula);
-}
-
-.faces button[aria-pressed='true'] .face__eye,
-.mood--set .face__eye,
-.figure__mood .face__eye {
-  fill: #2b0d1c;
-}
-
-.faces button[aria-pressed='true'] .face__line,
-.mood--set .face__line,
-.figure__mood .face__line {
-  stroke: #2b0d1c;
+.figures__mood .face__skin {
+  fill: var(--mood-fill);
+  stroke: var(--mood-fill);
 }
 
 .mood--set {
   display: flex;
   align-items: center;
   gap: 14px;
-  width: 100%;
+  padding: 14px 18px 14px 14px;
   text-align: left;
 }
 
-.mood__text {
+.mood--set > span:not(.bolts) {
   display: grid;
   flex: 1;
   min-width: 0;
 }
 
-.mood__text .small {
+.mood--set small {
   overflow: hidden;
+  color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .bolts {
   display: flex;
-  color: var(--heat-0);
+  color: var(--heat-1);
 }
 
 .bolts [data-on] {
-  color: var(--nebula);
+  color: var(--mood);
   fill: currentColor;
 }
 
@@ -503,17 +598,16 @@
 .energy button {
   display: grid;
   place-items: center;
-  min-height: 50px;
-  border: 1px solid var(--line);
+  min-height: 52px;
+  border: 0;
   border-radius: var(--round-s);
-  background: var(--page);
+  background: var(--well);
   color: var(--edge);
 }
 
 .energy button[data-on] {
-  border-color: var(--nebula);
-  background: color-mix(in srgb, var(--nebula) 20%, var(--card));
-  color: var(--nebula-ink);
+  background: var(--mood-fill);
+  color: #7d1557;
 }
 
 .energy button[data-on] svg {
@@ -521,10 +615,10 @@
 }
 
 .energy button:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
 }
 
-/* ---- Sheets and messages ------------------------------------------------ */
+/* ---- Sheets and messages ------------------------------------------------------ */
 
 .sheet {
   position: fixed;
@@ -541,7 +635,7 @@
 }
 
 .sheet[open] {
-  animation: rise 300ms var(--settle);
+  animation: rise 320ms var(--settle);
 }
 
 .sheet[data-leaving] {
@@ -549,19 +643,20 @@
 }
 
 .sheet::backdrop {
-  background: rgb(6 10 20 / 0.58);
+  background: light-dark(rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.66));
   animation: appear 200ms;
 }
 
 .sheet__panel {
+  --panel: light-dark(#ffffff, #19191c);
   max-height: calc(94dvh - var(--keyboard, 0px));
   margin-bottom: var(--keyboard, 0px);
-  padding: 0 var(--gutter) calc(env(safe-area-inset-bottom) + 22px);
+  padding: 0 var(--gutter) calc(env(safe-area-inset-bottom) + 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-padding: 80px 0 24px;
+  scroll-padding: 88px 0 24px;
   border-radius: var(--round-l) var(--round-l) 0 0;
-  background: var(--card);
+  background: var(--panel);
 }
 
 .sheet__head {
@@ -569,29 +664,45 @@
   top: 0;
   z-index: 2;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 calc(var(--gutter) * -1) 12px;
-  padding: 24px calc(var(--gutter) - 8px) 8px var(--gutter);
-  background: var(--card);
+  align-items: center;
+  gap: 14px;
+  margin: 0 calc(var(--gutter) * -1) 10px;
+  padding: 26px calc(var(--gutter) - 8px) 10px var(--gutter);
+  background: var(--panel);
   touch-action: none;
+}
+
+.sheet__head > div {
+  min-width: 0;
+}
+
+.sheet__head h2 {
+  font-size: 1.5rem;
+}
+
+.sheet__head p {
+  margin-top: 2px;
+  color: var(--muted);
 }
 
 .sheet__head::before {
   content: '';
   position: absolute;
-  top: 9px;
+  top: 10px;
   left: 50%;
   width: 40px;
-  height: 4px;
+  height: 5px;
   margin-left: -20px;
   border-radius: 9px;
-  background: var(--line);
+  background: var(--heat-1);
 }
 
 .sheet__head .icon-btn {
+  align-self: flex-start;
   margin: -6px 0 -8px auto;
+  background: var(--well);
+  width: 42px;
+  height: 42px;
 }
 
 /* A sheet that opens with a picture: the close button sits on top of it. */
@@ -600,15 +711,6 @@
   inset: 0 0 auto;
   margin: 0;
   background: none;
-  color: #a7b0c4;
-}
-
-.sheet__head[data-bare]::before {
-  background: rgb(255 255 255 / 0.25);
-}
-
-.sheet__head[data-bare] .icon-btn {
-  color: inherit;
 }
 
 .toasts {
@@ -624,46 +726,44 @@
 .toast {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   max-width: 480px;
-  padding: 12px 18px;
-  border-radius: 22px;
-  background: var(--tip);
-  color: var(--on-tip);
+  padding: 15px 20px;
+  border-radius: 99px;
+  background: light-dark(#101114, #f7f7f8);
+  color: light-dark(#ffffff, #101114);
   font-weight: 600;
-  line-height: 1.3;
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.32);
+  line-height: 1.25;
+  box-shadow: 0 10px 34px rgb(0 0 0 / 0.3);
   pointer-events: auto;
-  animation: arrive 220ms var(--settle);
+  animation: arrive 240ms var(--settle);
 }
 
 .toast button {
   flex: none;
-  min-height: 32px;
-  margin: -4px -6px -4px 4px;
-  padding: 0 8px;
+  min-height: 40px;
+  margin: -10px -12px -10px 0;
+  padding: 0 12px;
   border: 0;
-  border-radius: 8px;
-  background: none;
+  border-radius: 99px;
+  background: light-dark(#34363c, #dcdcda);
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 /* Never on top of the Save button. */
 html:has(.editor__save) .toasts {
-  bottom: calc(var(--covered) + 78px);
+  bottom: calc(var(--covered) + 84px);
 }
 
-/* ---- Small lists -------------------------------------------------------- */
+/* ---- Small lists ---------------------------------------------------------------- */
 
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 4px;
-  font-size: 0.9375rem;
+  gap: 4px 14px;
+  margin-top: 5px;
   color: var(--muted);
+  font-size: 1rem;
 }
 
 .facts li {
@@ -672,20 +772,21 @@ html:has(.editor__save) .toasts {
   gap: 5px;
 }
 
-.facts--ice {
-  color: var(--ice-ink);
-}
-
 .pairs > div {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  padding: 9px 0;
+  padding: 11px 0;
   border-top: 1px solid var(--line);
 }
 
 .pairs > div:first-child {
+  padding-top: 0;
   border-top: 0;
+}
+
+.pairs > div:last-child {
+  padding-bottom: 0;
 }
 
 .pairs dt {
@@ -699,21 +800,17 @@ html:has(.editor__save) .toasts {
 
 .meter {
   display: block;
-  height: 6px;
+  height: 8px;
   overflow: hidden;
   border-radius: 99px;
-  background: var(--heat-0);
+  background: var(--well);
 }
 
 .meter i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--amber);
-}
-
-.meter[data-kind='quit'] i {
-  background: var(--ice);
+  background: var(--c);
 }
 
 .meter--quiet i {
@@ -721,20 +818,21 @@ html:has(.editor__save) .toasts {
 }
 
 .empty {
-  padding: 28px 0;
+  padding: 32px 0;
 }
 
 .empty h2 {
-  font-size: 2rem;
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
 }
 
 .empty p {
   max-width: 44ch;
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--muted);
 }
 
-/* ---- Charts ------------------------------------------------------------- */
+/* ---- Charts ----------------------------------------------------------------------- */
 
 .chart {
   position: relative;
@@ -748,13 +846,13 @@ html:has(.editor__save) .toasts {
 }
 
 .chart text {
-  font-size: 11.5px;
   fill: var(--muted);
+  font-size: 13px;
 }
 
 .chart .direct {
-  font-weight: 700;
   fill: var(--ink);
+  font-weight: 750;
 }
 
 .chart .grid {
@@ -763,51 +861,51 @@ html:has(.editor__save) .toasts {
 
 .chart .axis {
   stroke: var(--edge);
-  stroke-opacity: 0.6;
+  stroke-opacity: 0.55;
 }
 
 .chart .bar {
-  fill: var(--chart);
+  fill: var(--c);
 }
 
 .chart .bar--open {
-  fill-opacity: 0.45;
+  fill-opacity: 0.4;
 }
 
-.chart .bar.is-on {
-  fill: var(--gold);
-  fill-opacity: 1;
+.chart svg:has(.is-on) .bar:not(.is-on) {
+  fill-opacity: 0.35;
 }
 
 .chart rect.is-on {
-  stroke: var(--ink);
-  stroke-width: 2;
+  stroke: var(--focus);
+  stroke-width: 2.5;
 }
 
 .chart .line {
   fill: none;
-  stroke: var(--amber);
-  stroke-width: 2.25;
-  stroke-linejoin: round;
+  stroke: var(--c);
+  stroke-width: 2.5;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .chart .line--ahead {
-  stroke-dasharray: 1 6;
+  stroke-dasharray: 0.5 7;
+  stroke-width: 3;
 }
 
-.chart .line--nebula {
-  stroke: var(--nebula);
+.chart .line--mood {
+  stroke: var(--mood);
 }
 
 .chart .speck {
-  fill: var(--nebula);
-  fill-opacity: 0.32;
+  fill: var(--mood);
+  fill-opacity: 0.34;
 }
 
 .chart .wash {
-  fill: var(--amber);
-  fill-opacity: 0.1;
+  fill: var(--c);
+  fill-opacity: 0.12;
 }
 
 .chart .cross {
@@ -815,18 +913,18 @@ html:has(.editor__save) .toasts {
 }
 
 .chart .dot {
-  fill: var(--amber);
+  fill: var(--c);
   stroke: var(--card);
-  stroke-width: 2;
+  stroke-width: 2.5;
 }
 
-.chart .dot--nebula {
-  fill: var(--nebula);
+.chart .dot--mood {
+  fill: var(--mood);
 }
 
 .chart .goal {
   stroke: var(--edge);
-  stroke-dasharray: 4 4;
+  stroke-dasharray: 4 5;
 }
 
 /* The strength line may run through this label: keep a gap around the words. */
@@ -841,27 +939,28 @@ html:has(.editor__save) .toasts {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 10px;
-  font-size: 0.8125rem;
+  margin-top: 12px;
   color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .legend i {
-  width: 12px;
-  height: 12px;
-  border-radius: 3.5px;
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
 }
 
 .tip {
   position: absolute;
   z-index: 5;
   translate: -50% calc(-100% - 10px);
-  padding: 6px 11px;
-  border-radius: 10px;
-  background: var(--tip);
-  color: var(--on-tip);
-  font-size: 0.8125rem;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: light-dark(#101114, #f7f7f8);
+  color: light-dark(#ffffff, #101114);
+  font-size: 0.875rem;
   font-weight: 600;
+  line-height: 1.3;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -874,16 +973,16 @@ html:has(.editor__save) .toasts {
 .table-scroll table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 
 .table-scroll th,
 .table-scroll td {
-  padding: 8px 6px;
+  padding: 9px 6px;
   border-bottom: 1px solid var(--line);
-  text-align: right;
   font-weight: 400;
+  text-align: right;
 }
 
 .table-scroll th:first-child {

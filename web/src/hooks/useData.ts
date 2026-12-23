@@ -5,6 +5,7 @@ import { computeAnalytics } from '../engine/analytics'
 import { type Day, formatDay, localDay } from '../engine/date'
 import { buildLogs } from '../engine/evaluate'
 import { computeProfile } from '../engine/progress'
+import { assignHues } from '../lib/hues'
 import type { User } from '../sync/api'
 import { type SyncState, sync } from '../sync/engine'
 
@@ -90,6 +91,7 @@ export function useLiveModel() {
       logs,
       today,
       weekStart,
+      hues: assignHues(habits),
       analytics: computeAnalytics(habits, entries, moods, today, weekStart),
       profile: computeProfile(habits, logs, today, weekStart),
     }

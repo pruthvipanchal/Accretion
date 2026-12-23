@@ -1,11 +1,11 @@
 // The sheets and messages any page can open through lib/ui.
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { onLocalChange } from '../db/repo'
 import type { Model } from '../hooks/useData'
 import { closeSheet, dismissToast, openSheet, toast, useSheet, useToast } from '../lib/ui'
 import { DaySheet } from './DaySheet'
-import { Disk, type Orbit } from './Disk'
 import { FocusSheet } from './FocusSheet'
+import { Ring } from './HabitIcon'
 import { MoodSheet } from './MoodCard'
 import { QuickAdd } from './QuickAdd'
 import { Sheet } from './Sheet'
@@ -28,9 +28,9 @@ export function SheetHost() {
       return (
         <Sheet key="confirm" title={sheet.title} onClose={closeSheet}>
           <p className="muted">{sheet.body}</p>
-          <div className="row-actions">
+          <div className="actions actions--stack">
             <button
-              className={`btn btn--block ${sheet.danger ? 'btn--danger-solid' : 'btn--primary'}`}
+              className={`btn ${sheet.danger ? 'btn--danger-solid' : 'btn--primary'}`}
               onClick={() => {
                 closeSheet()
                 void sheet.run()
@@ -38,7 +38,7 @@ export function SheetHost() {
             >
               {sheet.action}
             </button>
-            <button className="btn btn--ghost btn--block" data-autofocus onClick={closeSheet}>
+            <button className="btn btn--quiet" data-autofocus onClick={closeSheet}>
               Cancel
             </button>
           </div>
@@ -55,7 +55,6 @@ export function ToastHost({ children }: { children?: ReactNode }) {
       {children}
       {t ? (
         <div className="toast" key={t.id}>
-          {t.icon ? <span aria-hidden>{t.icon}</span> : null}
           <span>{t.text}</span>
           {t.action ? (
             <button
@@ -73,24 +72,22 @@ export function ToastHost({ children }: { children?: ReactNode }) {
   )
 }
 
-const RINGS: Orbit[] = [4, 9, 31].map((n, i) => ({ habit: { id: `level-${i}`, kind: 'build' }, status: 'done', progress: 1, streak: { current: n, longest: n, unit: 'day' } }))
-
+/** A ring that fills once around the new level. */
 function LevelSheet({ level, title }: { level: number; title: string }) {
-  const [lit, setLit] = useState(false)
-  const orbits = useMemo(() => RINGS.map((o) => ({ ...o, progress: lit ? 1 : 0 })), [lit])
+  const [full, setFull] = useState(false)
   useEffect(() => {
-    const t = setTimeout(() => setLit(true), 250)
+    const t = setTimeout(() => setFull(true), 200)
     return () => clearTimeout(t)
   }, [])
   return (
     <Sheet title={`Level ${level}`} bare onClose={closeSheet}>
-      <div className="level-up">
-        <div className="hero">
-          <Disk orbits={orbits} level={level} perfect={lit} />
-        </div>
-        <p className="muted">You reached level {level}</p>
-        <p className="level-up__title">{title}</p>
-        <button className="btn btn--primary btn--block" data-autofocus onClick={closeSheet}>
+      <div className="level-up" data-full={full || undefined}>
+        <Ring value={full ? 1 : 0} size={190} stroke={14}>
+          <b>{level}</b>
+        </Ring>
+        <p>You reached level {level}</p>
+        <h3>{title}</h3>
+        <button className="btn btn--primary" data-autofocus onClick={closeSheet}>
           Keep going
         </button>
       </div>
@@ -116,7 +113,7 @@ export function useCelebrations(model: Model | null) {
       const fresh = unlocked.filter((a) => !before.unlocked.has(a.id))
       if (level.level === before.level + 1) openSheet({ kind: 'level', level: level.level, title: level.title })
       // More than a couple at once is a restored backup, not an achievement.
-      else if (fresh.length === 1 || fresh.length === 2) toast(`Milestone: ${fresh.at(-1)!.title}`, { icon: fresh.at(-1)!.icon })
+      else if (fresh.length === 1 || fresh.length === 2) toast(`Milestone reached: ${fresh.at(-1)!.title}`)
     }, 400)
     return () => clearTimeout(t)
   }, [model])

@@ -1,0 +1,162 @@
+// A habit stores an emoji, which every version of the app and every device can
+// read. On screen it becomes a line icon from one family, so a list of habits
+// looks like one thing. An emoji without an icon here is shown as it is.
+import {
+  AlarmClock,
+  Apple,
+  Bath,
+  Bed,
+  BeerOff,
+  Bike,
+  BookOpen,
+  Brain,
+  Briefcase,
+  BrushCleaning,
+  Camera,
+  CandyOff,
+  Carrot,
+  CigaretteOff,
+  CodeXml,
+  Coffee,
+  CookingPot,
+  Dog,
+  Droplet,
+  Dumbbell,
+  Flower2,
+  Footprints,
+  Gamepad2,
+  GraduationCap,
+  Guitar,
+  HandHeart,
+  Headphones,
+  Heart,
+  HeartPulse,
+  Inbox,
+  Languages,
+  Leaf,
+  ListChecks,
+  type LucideIcon,
+  Milk,
+  Moon,
+  Mountain,
+  Music,
+  NotebookPen,
+  Palette,
+  PenLine,
+  PersonStanding,
+  Phone,
+  Piano,
+  PiggyBank,
+  Pill,
+  Puzzle,
+  Salad,
+  ShoppingBag,
+  ShowerHead,
+  Smartphone,
+  Sparkles,
+  Sprout,
+  Star,
+  Sun,
+  Sunrise,
+  Target,
+  Toothbrush,
+  TreeDeciduous,
+  Tv,
+  Users,
+  Utensils,
+  Volleyball,
+  Waves,
+  Wind,
+  WineOff,
+} from 'lucide-react'
+import type { Habit } from '../engine/types'
+
+export interface HabitIcon {
+  /** Lucide's own name. The watch keeps a drawing under the same one. */
+  id: string
+  Icon: LucideIcon
+  /** What is stored. The first one is written, the others are also read. */
+  emoji: string[]
+  /** The colour it suggests, from hues.ts. */
+  hue: string
+  label: string
+}
+
+const icon = (id: string, Icon: LucideIcon, emoji: string, hue: string, label: string): HabitIcon => ({ id, Icon, emoji: emoji.split(' '), hue, label })
+
+export const ICONS: readonly HabitIcon[] = [
+  icon('droplet', Droplet, '💧 🚰 💦', 'cyan', 'Water'),
+  icon('footprints', Footprints, '🏃 🏃‍♀️ 🏃‍♂️ 🚶 🚶‍♀️ 🚶‍♂️ 👟 👣', 'orange', 'Run or walk'),
+  icon('dumbbell', Dumbbell, '🏋️ 🏋️‍♀️ 🏋️‍♂️ 💪', 'red', 'Strength'),
+  icon('flower-2', Flower2, '🧘 🧘‍♀️ 🧘‍♂️ 🪷 🌸', 'violet', 'Meditate'),
+  icon('book-open', BookOpen, '📚 📖 📕 📗 📘 📙', 'green', 'Read'),
+  icon('moon', Moon, '😴 🌙 💤', 'blue', 'Sleep'),
+  icon('sunrise', Sunrise, '🌅 🌄', 'gold', 'Wake up'),
+  icon('person-standing', PersonStanding, '🤸 🤸‍♀️ 🤸‍♂️ 🙆 🧍', 'teal', 'Stretch'),
+  icon('bike', Bike, '🚴 🚴‍♀️ 🚴‍♂️ 🚲', 'lime', 'Cycle'),
+  icon('waves', Waves, '🏊 🏊‍♀️ 🏊‍♂️ 🌊', 'cyan', 'Swim'),
+  icon('mountain', Mountain, '🥾 ⛰️ 🏔️ 🧗', 'green', 'Hike'),
+  icon('volleyball', Volleyball, '⚽ 🏀 🎾 🏐 🏈 🏏 🏸', 'orange', 'Sport'),
+  icon('heart-pulse', HeartPulse, '🩺 🫀 📈', 'red', 'Health'),
+  icon('pill', Pill, '💊', 'pink', 'Medicine'),
+  icon('toothbrush', Toothbrush, '🪥 🦷', 'teal', 'Teeth'),
+  icon('shower-head', ShowerHead, '🚿 🧊', 'cyan', 'Shower'),
+  icon('bath', Bath, '🛁 🛀', 'cyan', 'Bath'),
+  icon('sparkles', Sparkles, '🧴 ✨ 💅', 'pink', 'Skin care'),
+  icon('wind', Wind, '🌬️ 💨 🫁', 'teal', 'Breathe'),
+  icon('brain', Brain, '🧠', 'violet', 'Mind'),
+  icon('notebook-pen', NotebookPen, '✍️ 📓 📔', 'gold', 'Journal'),
+  icon('pen-line', PenLine, '📝 🖊️ ✏️', 'slate', 'Write'),
+  icon('hand-heart', HandHeart, '🙏 🤲', 'pink', 'Gratitude'),
+  icon('languages', Languages, '🗣️ 🌐 🈯', 'blue', 'Language'),
+  icon('graduation-cap', GraduationCap, '🎓 🏫', 'violet', 'Study'),
+  icon('code-xml', CodeXml, '💻 🖥️ ⌨️', 'slate', 'Code'),
+  icon('briefcase', Briefcase, '💼', 'slate', 'Work'),
+  icon('guitar', Guitar, '🎸 🪕', 'red', 'Guitar'),
+  icon('piano', Piano, '🎹', 'plum', 'Piano'),
+  icon('music', Music, '🎵 🎶 🎤 🎻 🥁', 'plum', 'Music'),
+  icon('palette', Palette, '🎨 🖌️', 'orange', 'Art'),
+  icon('camera', Camera, '📷 📸', 'slate', 'Photos'),
+  icon('headphones', Headphones, '🎧 🎙️', 'plum', 'Listen'),
+  icon('puzzle', Puzzle, '🧩 ♟️', 'gold', 'Puzzle'),
+  icon('salad', Salad, '🥗 🥬 🥦', 'lime', 'Vegetables'),
+  icon('apple', Apple, '🍎 🍏 🍌 🍇', 'red', 'Fruit'),
+  icon('carrot', Carrot, '🥕', 'orange', 'Healthy snack'),
+  icon('utensils', Utensils, '🍽️ 🍴 🥣', 'gold', 'Meal'),
+  icon('cooking-pot', CookingPot, '🍳 🥘 👩‍🍳 👨‍🍳', 'orange', 'Cook'),
+  icon('milk', Milk, '🥛', 'slate', 'Milk'),
+  icon('coffee', Coffee, '☕', 'gold', 'Coffee'),
+  icon('leaf', Leaf, '🍵 🍃', 'green', 'Tea'),
+  icon('smartphone', Smartphone, '📵 📱', 'slate', 'Less phone'),
+  icon('cigarette-off', CigaretteOff, '🚭 🚬', 'red', 'No smoking'),
+  icon('beer-off', BeerOff, '🍺 🍻', 'gold', 'No beer'),
+  icon('wine-off', WineOff, '🍷 🥂 🍸', 'plum', 'No alcohol'),
+  icon('candy-off', CandyOff, '🍬 🍭 🍫 🍰 🍩', 'pink', 'No sugar'),
+  icon('gamepad-2', Gamepad2, '🎮 🕹️', 'violet', 'Games'),
+  icon('tv', Tv, '📺', 'slate', 'TV'),
+  icon('shopping-bag', ShoppingBag, '🛍️ 🛒', 'pink', 'Shopping'),
+  icon('brush-cleaning', BrushCleaning, '🧹 🧽 🧺', 'teal', 'Tidy up'),
+  icon('bed', Bed, '🛏️', 'blue', 'Make the bed'),
+  icon('sprout', Sprout, '🌿 🌱 🪴', 'green', 'Plants'),
+  icon('tree-deciduous', TreeDeciduous, '🌳 🌲', 'green', 'Outside'),
+  icon('sun', Sun, '☀️ 🌞', 'gold', 'Sunlight'),
+  icon('dog', Dog, '🐕 🐶 🐾 🐈 🐱', 'orange', 'Pet'),
+  icon('phone', Phone, '📞 ☎️', 'blue', 'Call someone'),
+  icon('users', Users, '👥 👪 👨‍👩‍👧 👫', 'blue', 'Friends and family'),
+  icon('heart', Heart, '❤️ 💛 💚 💙 💜 🧡', 'pink', 'Love'),
+  icon('piggy-bank', PiggyBank, '💰 🐷 💵 💸', 'green', 'Save money'),
+  icon('list-checks', ListChecks, '🗒️ ✅ 📋 📅', 'blue', 'Plan'),
+  icon('inbox', Inbox, '📥 📧 ✉️', 'slate', 'Inbox'),
+  icon('alarm-clock', AlarmClock, '⏰ ⏱️ ⏳', 'red', 'On time'),
+  icon('target', Target, '🎯', 'red', 'Goal'),
+  icon('star', Star, '⭐ 🌟', 'gold', 'Anything'),
+]
+
+/** Emoji come with and without the "draw me in colour" mark. */
+const bare = (emoji: string) => emoji.replaceAll('\uFE0F', '')
+const byEmoji = new Map(ICONS.flatMap((i) => i.emoji.map((e) => [bare(e), i] as const)))
+
+/** The line icon for a habit's emoji, if there is one. Skin tones don't matter. */
+export function iconOf(h: Pick<Habit, 'emoji'>): HabitIcon | undefined {
+  return h.emoji ? byEmoji.get(bare(h.emoji).replace(/\p{Emoji_Modifier}/gu, '')) : undefined
+}

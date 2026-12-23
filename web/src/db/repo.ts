@@ -2,6 +2,7 @@
 // reads only from there) and is queued in the outbox for the sync engine.
 // Repeated edits to one record before a sync collapse into a single outbox
 // item, because last-writer-wins only ever needs the newest version.
+import type { Table } from 'dexie'
 import { type Day, formatDay, localDay, localMinute } from '../engine/date'
 import type { Entry, Habit, Mood } from '../engine/types'
 import { nextHLC, uuidv7 } from './clock'
@@ -20,8 +21,9 @@ export function onLocalChange(fn: Listener): () => void {
  * Runs a read-modify-write as one transaction. IndexedDB queues transactions
  * on the same stores, so two quick taps can't both start from the old value.
  */
-async function write<T>(fn: () => Promise<T>): Promise<T> {
-  const out = await db.transaction('rw', [db.habits, db.entries, db.moods, db.outbox], fn)
+async function write<T>(fn: () => Promise<T>, more: Table[] = []): Promise<T> {
+  // Dexie follows native awaits only when the function it is given is async itself.
+  const out = await db.transaction('rw', [db.habits, db.entries, db.moods, db.outbox, ...more], async () => fn())
   for (const l of listeners) l()
   return out
 }
@@ -118,10 +120,9 @@ async function liveEntries(habitId: string, day: Day): Promise<LocalEntry[]> {
   return rows.filter((e) => !e.deleted).sort(newestFirst)
 }
 
-function stamp(day: Day): Pick<Entry, 'timeOfDay'> {
-  // Only live check-ins carry a time of day; backfills would skew insights.
-  return day === localDay() ? { timeOfDay: localMinute() } : {}
-}
+/** Only live check-ins carry a time of day; backfills would skew insights. */
+type Stamp = Pick<Entry, 'timeOfDay'>
+const stamp = (day: Day): Stamp => (day === localDay() ? { timeOfDay: localMinute() } : {})
 
 const fresh = (habit: Habit, day: Day, rest: Partial<Entry>): Entry => ({ id: uuidv7(), habitId: habit.id, date: formatDay(day), value: 0, ...rest })
 
@@ -132,39 +133,83 @@ async function empty(row: LocalEntry): Promise<void> {
   await put('entry', { ...doc, value: 0 })
 }
 
+const total = (rows: LocalEntry[]) => rows.reduce((s, r) => s + (r.skipped ? 0 : r.value), 0)
+
+// The changes a day can go through. Each needs a transaction around it.
+const change = {
+  /**
+   * Adds an amount, or takes it away. The device keeps one running entry per
+   * habit and day; entries from other devices sum in, and give way when this
+   * one has nothing left to take.
+   */
+  async add(habit: Habit, day: Day, delta: number, at: Stamp = stamp(day)): Promise<void> {
+    const rows = await liveEntries(habit.id, day)
+    if (delta < 0) {
+      let left = -delta
+      for (const r of rows) {
+        if (r.skipped || r.value <= 0 || left <= 0) continue
+        if (r.value > left) await put('entry', { ...plain(r), value: r.value - left })
+        else await empty(r)
+        left -= r.value
+      }
+      return
+    }
+    for (const r of rows) if (r.skipped) await empty(r)
+    const mine = rows.find((r) => !r.skipped)
+    await put('entry', mine ? { ...plain(mine), value: mine.value + delta, ...at } : fresh(habit, day, { value: delta, ...at }))
+  },
+
+  /** Brings a day up to an amount. A day that is there already stays as it is. */
+  async reach(habit: Habit, day: Day, amount: number, at: Stamp = stamp(day)): Promise<void> {
+    const value = total(await liveEntries(habit.id, day))
+    if (value < amount) await change.add(habit, day, amount - value, at)
+  },
+
+  /** Back to an empty day. */
+  async clear(habit: Habit, day: Day): Promise<void> {
+    for (const r of await liveEntries(habit.id, day)) await empty(r)
+  },
+
+  /** Marks or clears an intentional rest day. Rest days protect streaks. */
+  async rest(habit: Habit, day: Day, on: boolean): Promise<void> {
+    const skips = (await liveEntries(habit.id, day)).filter((r) => r.skipped)
+    if (on && !skips.length) await put('entry', fresh(habit, day, { skipped: true }))
+    if (!on) for (const r of skips) await empty(r)
+  },
+
+  /** Records how a day felt. Fields left out of `patch` keep their value. */
+  async mood(day: Day, patch: Partial<Pick<Mood, 'mood' | 'energy' | 'note'>>): Promise<void> {
+    const date = formatDay(day)
+    const [keep, ...others] = (await db.moods.where('date').equals(date).toArray()).filter((m) => !m.deleted).sort(newestFirst)
+    const next = { id: uuidv7(), date, ...(keep ? plain(keep) : {}), ...patch }
+    if (next.mood === undefined) return // energy or a note alone is not a check-in
+    if (!next.energy) delete next.energy
+    if (!next.note?.trim()) delete next.note
+    // Two devices may each have rated the day offline: settle on one record.
+    for (const m of others) await remove('mood', m.id)
+    await put('mood', next as Mood)
+  },
+}
+
+export type Change = typeof change
+
+/**
+ * Several changes in one step, with room to note something in `kv` beside
+ * them: either all of it happens or none of it does.
+ */
+export const together = <T>(fn: (c: Change) => Promise<T>): Promise<T> => write(() => fn(change), [db.kv])
+
 /** Toggle a yes/no habit (or one flexible-goal hit) for a day. */
 export function toggleDone(habit: Habit, day: Day): Promise<void> {
   return write(async () => {
-    const rows = await liveEntries(habit.id, day)
-    const value = rows.filter((r) => !r.skipped).reduce((s, r) => s + r.value, 0)
-    if (value >= habit.target && habit.target > 0) {
-      for (const r of rows) await empty(r)
-      return
-    }
-    for (const r of rows.filter((r) => r.skipped)) await empty(r)
-    await put('entry', fresh(habit, day, { value: habit.target > 0 ? habit.target - value : 1, ...stamp(day) }))
+    const target = habit.target || 1
+    const value = total(await liveEntries(habit.id, day))
+    if (value >= target) await change.clear(habit, day)
+    else await change.reach(habit, day, target)
   })
 }
 
-/**
- * Add (or subtract) an amount for quantitative habits and slips. The device
- * keeps one running entry per habit and day; other devices' entries sum in.
- */
-export function addAmount(habit: Habit, day: Day, delta: number): Promise<void> {
-  return write(async () => {
-    const rows = await liveEntries(habit.id, day)
-    const mine = rows.find((r) => !r.skipped && (delta > 0 || r.value > 0))
-    if (delta < 0) {
-      if (!mine) return
-      const value = Math.max(0, mine.value + delta)
-      if (value === 0) await empty(mine)
-      else await put('entry', { ...plain(mine), value })
-      return
-    }
-    for (const r of rows.filter((r) => r.skipped)) await empty(r)
-    await put('entry', mine ? { ...plain(mine), value: mine.value + delta, ...stamp(day) } : fresh(habit, day, { value: delta, ...stamp(day) }))
-  })
-}
+export const addAmount = (habit: Habit, day: Day, delta: number): Promise<void> => write(() => change.add(habit, day, delta))
 
 /** Make a day's total exactly `value`, folding every device's entries into one. */
 export function setAmount(habit: Habit, day: Day, value: number): Promise<void> {
@@ -182,14 +227,7 @@ export function setAmount(habit: Habit, day: Day, value: number): Promise<void> 
   })
 }
 
-/** Mark or clear an intentional rest day. Rest days protect streaks. */
-export function setRestDay(habit: Habit, day: Day, rest: boolean): Promise<void> {
-  return write(async () => {
-    const skips = (await liveEntries(habit.id, day)).filter((r) => r.skipped)
-    if (rest && !skips.length) await put('entry', fresh(habit, day, { skipped: true }))
-    if (!rest) for (const r of skips) await empty(r)
-  })
-}
+export const setRestDay = (habit: Habit, day: Day, rest: boolean): Promise<void> => write(() => change.rest(habit, day, rest))
 
 /** Attach a note to a day, creating a zero-value entry when needed. */
 export function setNote(habit: Habit, day: Day, note: string): Promise<void> {
@@ -221,20 +259,7 @@ export async function captureDay(habit: Habit, day: Day): Promise<() => Promise<
 
 // --- moods --------------------------------------------------------------------
 
-/** Record how a day felt. Fields left out of `patch` keep their value. */
-export function setMood(day: Day, patch: Partial<Pick<Mood, 'mood' | 'energy' | 'note'>>): Promise<void> {
-  return write(async () => {
-    const date = formatDay(day)
-    const [keep, ...others] = (await db.moods.where('date').equals(date).toArray()).filter((m) => !m.deleted).sort(newestFirst)
-    const next = { id: uuidv7(), date, ...(keep ? plain(keep) : {}), ...patch }
-    if (next.mood === undefined) return // energy or a note alone is not a check-in
-    if (!next.energy) delete next.energy
-    if (!next.note?.trim()) delete next.note
-    // Two devices may each have rated the day offline: settle on one record.
-    for (const m of others) await remove('mood', m.id)
-    await put('mood', next as Mood)
-  })
-}
+export const setMood = (day: Day, patch: Partial<Pick<Mood, 'mood' | 'energy' | 'note'>>): Promise<void> => write(() => change.mood(day, patch))
 
 export function clearMood(day: Day): Promise<void> {
   return write(async () => {

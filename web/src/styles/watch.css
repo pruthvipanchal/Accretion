@@ -1,0 +1,375 @@
+/*
+ * A Galaxy Watch8 Classic. --w is how wide it is drawn, and --dp what one of
+ * the watch's own units comes to: its screen is 219 of them across.
+ */
+.wristwatch {
+  --w: 300px;
+  --dp: calc(var(--w) * 0.0034515);
+  position: relative;
+  width: var(--w);
+  height: var(--w);
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.wristwatch > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  overflow: visible;
+}
+
+.wristwatch__bezel {
+  transform-origin: 170px 170px;
+  transition: transform 120ms ease-out;
+}
+
+.wristwatch__screen {
+  position: absolute;
+  inset: 12.2%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #000000;
+}
+
+.wface {
+  --page: #000000;
+  position: absolute;
+  inset: 0;
+  color-scheme: dark;
+  color: #ffffff;
+  font-size: calc(13 * var(--dp));
+  line-height: 1.15;
+}
+
+.wface > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.wface > svg circle {
+  fill: none;
+}
+
+.wface .piece circle,
+.wface .dial__sweep {
+  stroke-linecap: round;
+}
+
+.wface .dial__empty {
+  stroke: #1c1c20;
+}
+
+.wface .piece__track {
+  stroke: color-mix(in srgb, var(--c) 27%, #000000);
+}
+
+.wface > svg .piece__dot {
+  fill: color-mix(in srgb, var(--c) 27%, #000000);
+}
+
+.wface > svg .piece__dot[data-on] {
+  fill: var(--c);
+}
+
+.piece[data-gone] {
+  opacity: 0;
+}
+
+.wface button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  touch-action: none;
+}
+
+.wface__icons > * {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: calc(25 * var(--dp));
+  height: calc(25 * var(--dp));
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--c) !important;
+  opacity: 0.75;
+  translate: -50% -50%;
+  transition: background 160ms, color 160ms, opacity 200ms;
+}
+
+.wface__icons svg {
+  width: calc(15 * var(--dp));
+  height: calc(15 * var(--dp));
+}
+
+.wface__icons .glyph {
+  font-size: calc(13 * var(--dp)) !important;
+}
+
+.wface__icons[data-crowded] svg {
+  width: calc(12 * var(--dp));
+  height: calc(12 * var(--dp));
+}
+
+.wface__icons > [aria-pressed='true'],
+.wface__icons > [data-chosen] {
+  background: var(--c);
+  color: #0b0b0d !important;
+  opacity: 1;
+}
+
+.wface[data-alone] .wface__icons,
+.wface[data-options] .wface__icons {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wface__middle {
+  position: absolute;
+  inset: 19%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--dp));
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  text-align: center;
+  animation: appear 140ms;
+}
+
+.wface__title {
+  display: -webkit-box;
+  max-width: calc(112 * var(--dp));
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: calc(14.5 * var(--dp));
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.wface__big {
+  font-size: calc(45 * var(--dp));
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.wface__big small {
+  color: #a3a6ac;
+  font-size: 0.52em;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.wface__big[data-long] {
+  font-size: calc(31 * var(--dp));
+}
+
+.wface__word {
+  font-size: calc(24 * var(--dp));
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.wface__hint {
+  color: var(--c);
+  font-size: calc(13.5 * var(--dp));
+  font-weight: 600;
+}
+
+/* Nothing is chosen, so there is no colour to use. */
+.wface:not([style]) .wface__hint {
+  color: #a3a6ac;
+}
+
+.wface__mood .face {
+  width: calc(50 * var(--dp));
+  height: calc(50 * var(--dp));
+}
+
+.wface__mood[data-rated] .face {
+  --ink: #2b0a1d;
+}
+
+.wface__mood[data-rated] .face__skin {
+  fill: #f37fc4;
+  stroke: #f37fc4;
+}
+
+.wface__mood + .wface__word + .wface__hint,
+.wface__mood + .wface__hint {
+  color: #f37fc4 !important;
+}
+
+.wface__check {
+  width: calc(56 * var(--dp));
+  height: calc(56 * var(--dp));
+  animation: pop 420ms var(--settle);
+}
+
+.wface[data-alone] .wface__big {
+  color: var(--c);
+}
+
+.wface__options {
+  position: absolute;
+  inset: 41% 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: calc(5 * var(--dp));
+  animation: appear 140ms;
+}
+
+.wface[data-options] .wface__middle {
+  inset: 14% 19% 61%;
+}
+
+.wface[data-options] .wface__big {
+  font-size: calc(27 * var(--dp));
+}
+
+.wface__options button {
+  width: calc(130 * var(--dp));
+  height: calc(39 * var(--dp));
+  border-radius: 99px;
+  background: #2a2b30;
+  font-size: calc(15 * var(--dp));
+  font-weight: 650;
+}
+
+.wface__options button[data-focus] {
+  background: var(--c);
+  color: #0b0b0d;
+}
+
+.wface__undo {
+  position: absolute;
+  bottom: calc(25 * var(--dp));
+  left: 50%;
+  min-width: calc(62 * var(--dp));
+  height: calc(27 * var(--dp));
+  border-radius: 99px;
+  background: #2a2b30;
+  font-size: calc(13 * var(--dp)) !important;
+  font-weight: 650 !important;
+  translate: -50% 0;
+  animation: appear 160ms;
+}
+
+.wface:has(.wface__undo) [data-low] {
+  opacity: 0;
+}
+
+.wface:has(.wface__undo) .wface__middle {
+  padding-bottom: calc(14 * var(--dp));
+}
+
+/* ---- The page about it ------------------------------------------------------- */
+
+.watchpage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.watchpage .wristwatch {
+  --w: min(76vw, 300px);
+  margin-block: calc(var(--w) * 0.12);
+}
+
+/* The strap ends here instead of running under the text. */
+.watchpage .wristwatch > svg {
+  clip-path: inset(-12% 0);
+}
+
+.watchpage__lead {
+  text-align: center;
+}
+
+.watchpage__lead h2 {
+  font-size: 1.75rem;
+}
+
+.watchpage__lead h2[data-tone='good'] {
+  color: var(--good);
+}
+
+.watchpage__lead p {
+  max-width: 44ch;
+  margin: 8px auto 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.watchpage__lead .btn {
+  margin-top: 18px;
+}
+
+.howto {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.howto li {
+  display: flex;
+  gap: 14px;
+  font-weight: 650;
+}
+
+.howto svg {
+  flex: none;
+}
+
+.howto small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.steps {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  min-height: 32px;
+  padding: 3px 0 0 46px;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--solid);
+  color: var(--on-solid);
+  font-weight: 750;
+}
+
+@media (min-width: 900px) {
+  .watchpage {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+}

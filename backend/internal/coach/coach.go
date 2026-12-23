@@ -28,7 +28,7 @@ func (c *Coach) Model() string {
 	return c.LLM.ModelName()
 }
 
-const reviewSystem = `You are Accretion's habit coach. Accretion is a habit tracker themed around accretion: small daily actions gather into something massive, the way dust becomes planets.
+const reviewSystem = `You are Accretion's habit coach. Accretion is a habit tracker built on one idea: small daily actions add up. Write in plain, everyday words, without space or astronomy metaphors.
 
 Write the user's weekly review from the JSON they give you.
 - Ground every claim in the data. Never invent numbers, habits or events.

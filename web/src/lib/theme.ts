@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 export type Theme = 'auto' | 'light' | 'dark'
 
 const KEY = 'accretion:theme'
-const SKY = { light: '#eff3f9', dark: '#111a2b' }
+const PAGE = { light: '#ffffff', dark: '#000000' }
 const listeners = new Set<() => void>()
 
 function read(): Theme {
@@ -31,7 +31,7 @@ export function paintBrowser(): void {
   const theme = read()
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
     const own = meta.media.includes('light') ? 'light' : 'dark'
-    meta.content = SKY[theme === 'auto' ? own : theme]
+    meta.content = PAGE[theme === 'auto' ? own : theme]
   }
 }
 

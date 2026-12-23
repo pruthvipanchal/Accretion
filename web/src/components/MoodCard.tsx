@@ -31,10 +31,10 @@ function FacePicker({ value, onPick, size, label }: { value?: number; onPick: (m
 export function MoodCard({ day, today, mood }: { day: Day; today: Day; mood?: Mood }) {
   if (!mood) {
     return (
-      <section className="card mood">
-        <h2 className="mood__ask">{day === today ? 'How does today feel?' : `How did ${relativeDay(day, today)} feel?`}</h2>
+      <section className="mood">
+        <h2>{day === today ? 'How is today going?' : `How was ${relativeDay(day, today)}?`}</h2>
         <FacePicker
-          size={36}
+          size={40}
           label="Mood"
           onPick={(m) => {
             buzz()
@@ -45,11 +45,11 @@ export function MoodCard({ day, today, mood }: { day: Day; today: Day; mood?: Mo
     )
   }
   return (
-    <button className="card mood mood--set" onClick={() => openSheet({ kind: 'mood', day })} aria-haspopup="dialog">
-      <Face mood={mood.mood} size={36} />
-      <span className="mood__text">
-        <strong>{day === today ? `Feeling ${MOOD_LABELS[mood.mood].toLowerCase()}` : `Felt ${MOOD_LABELS[mood.mood].toLowerCase()}`}</strong>
-        <span className="muted small">{mood.note || (mood.energy ? `Energy: ${ENERGY_LABELS[mood.energy].toLowerCase()}` : 'Add energy or a note')}</span>
+    <button className="mood mood--set" onClick={() => openSheet({ kind: 'mood', day })} aria-haspopup="dialog">
+      <Face mood={mood.mood} size={44} />
+      <span>
+        <strong>{MOOD_LABELS[mood.mood]}</strong>
+        <small>{mood.note || (mood.energy ? `Energy: ${ENERGY_LABELS[mood.energy].toLowerCase()}` : 'Add energy or a note')}</small>
       </span>
       {mood.energy ? <Bolts value={mood.energy} /> : null}
     </button>
@@ -73,7 +73,7 @@ export function MoodSheet({ day, onClose }: { day: Day; onClose: () => void }) {
   if (!model) return null
 
   return (
-    <Sheet title={day === model.today ? 'How does today feel?' : 'How did it feel?'} subtitle={relativeDay(day, model.today) === 'today' ? undefined : relativeDay(day, model.today)} onClose={onClose}>
+    <Sheet title={day === model.today ? 'How is today going?' : 'How was it?'} subtitle={relativeDay(day, model.today) === 'today' ? undefined : relativeDay(day, model.today)} onClose={onClose}>
       <FacePicker
         size={48}
         label="Mood"
@@ -99,15 +99,15 @@ export function MoodSheet({ day, onClose }: { day: Day; onClose: () => void }) {
         <small>Notes stay in your own data. The AI coach only ever sees averages.</small>
       </label>
       {mood ? (
-        <div className="row-actions">
+        <div className="actions">
           <button
-            className="btn btn--ghost"
+            className="btn btn--quiet"
             onClick={() => {
               typeNote(null)
               void clearMood(day)
             }}
           >
-            Clear this check-in
+            Remove this rating
           </button>
         </div>
       ) : null}

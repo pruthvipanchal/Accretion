@@ -11,9 +11,10 @@ import { Arrange } from './pages/Arrange'
 import { Coach } from './pages/Coach'
 import { HabitDetail } from './pages/HabitDetail'
 import { HabitEditor } from './pages/HabitEditor'
-import { Insights } from './pages/Insights'
-import { Profile } from './pages/Profile'
+import { Me } from './pages/Me'
+import { Progress } from './pages/Progress'
 import { Today } from './pages/Today'
+import { WatchPage } from './pages/Watch'
 
 function UpdateToast() {
   const [worker, setWorker] = useState<ServiceWorker | null>(null)
@@ -33,9 +34,10 @@ function UpdateToast() {
 
 function Page({ path, query }: { path: string; query: URLSearchParams }) {
   let params: Record<string, string> | null
-  if (path === '/insights') return <Insights />
+  if (path === '/progress' || path === '/insights') return <Progress />
   if (path === '/coach') return <Coach />
-  if (path === '/profile') return <Profile />
+  if (path === '/me' || path === '/profile') return <Me />
+  if (path === '/watch') return <WatchPage />
   if (path === '/account') return <Account />
   if (path === '/habits') return <Arrange />
   if (path === '/habits/new') return <HabitEditor text={query.get('q') ?? ''} />

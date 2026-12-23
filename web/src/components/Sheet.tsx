@@ -7,7 +7,7 @@ import { reducedMotion } from '../lib/ui'
  * a wide screen. It is a native modal <dialog>, so focus stays inside, Escape
  * and Android's back gesture close it, and the page behind is inert.
  */
-export function Sheet({ title, subtitle, onClose, children, bare }: { title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode; bare?: boolean }) {
+export function Sheet({ title, subtitle, icon, onClose, children, bare }: { title: string; subtitle?: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; bare?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const leaving = useRef(false)
   const drag = useRef<number | null>(null)
@@ -71,9 +71,10 @@ export function Sheet({ title, subtitle, onClose, children, bare }: { title: str
     >
       <div className="sheet__panel">
         <header className="sheet__head" data-bare={bare || undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          {icon}
           <div className={bare ? 'sr-only' : undefined}>
             <h2>{title}</h2>
-            {subtitle ? <p className="muted small">{subtitle}</p> : null}
+            {subtitle ? <p>{subtitle}</p> : null}
           </div>
           <button className="icon-btn" onClick={close} aria-label="Close">
             <X size={22} aria-hidden />

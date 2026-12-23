@@ -1,15 +1,40 @@
-import { ChevronRight, RefreshCw, Sparkles } from 'lucide-react'
+import {
+  AlarmClock,
+  Anchor,
+  CalendarDays,
+  ChevronRight,
+  CircleCheckBig,
+  CircleDashed,
+  CloudRain,
+  Feather,
+  Flame,
+  HeartHandshake,
+  Hourglass,
+  Lightbulb,
+  Link2,
+  type LucideIcon,
+  RefreshCw,
+  Scale,
+  Smile,
+  Sparkles,
+  Sprout,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+} from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { badge } from '../components/HabitCard'
+import { Badge } from '../components/HabitIcon'
 import { Markdown } from '../components/Markdown'
 import { addHabit } from '../components/QuickAdd'
 import { TopBar } from '../components/Shell'
 import { setKV } from '../db/db'
-import { rules } from '../engine/coach'
+import { type Insight, rules } from '../engine/coach'
 import { parseDay, shortLabel } from '../engine/date'
 import { useKV, useModel, useUser } from '../hooks/useData'
 import { actionFor } from '../lib/coachActions'
+import { hueOf } from '../lib/day'
 import { describeSchedule } from '../lib/format'
+import { freeHue, paint } from '../lib/hues'
 import { Link } from '../lib/router'
 import { type Review, type Suggestion, fetchReview, suggestHabits } from '../lib/server'
 import { ApiError } from '../sync/api'
@@ -17,13 +42,33 @@ import { sync } from '../sync/engine'
 
 function explain(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.code === 'ai_disabled') return 'The AI coach is not set up on this server yet. Ask the admin to add an Anthropic API key.'
+    if (e.code === 'ai_disabled') return 'The AI coach is not set up on this server yet. It needs an Anthropic API key.'
     if (e.code === 'rate_limited') return 'You have used today’s AI requests. Try again tomorrow.'
     if (e.status === 0) return 'You are offline. The coach needs a connection.'
     return e.message
   }
   return 'Something went wrong. Try again.'
 }
+
+const PICTURES: Record<string, LucideIcon> = {
+  getting_started: Sprout,
+  streak_risk: Flame,
+  period_risk: Hourglass,
+  weak_day: CalendarDays,
+  pair: Link2,
+  clash: Scale,
+  mood_low: HeartHandshake,
+  mood_up: Smile,
+  mood_down: CloudRain,
+  timing: AlarmClock,
+  struggling: Feather,
+  milestone: Trophy,
+  anchor: Anchor,
+  mood_start: Smile,
+  open_today: CircleDashed,
+  all_done: CircleCheckBig,
+}
+const pictureOf = (i: Insight) => (i.id === 'momentum-down' ? TrendingDown : i.kind === 'momentum' ? TrendingUp : (PICTURES[i.kind] ?? Lightbulb))
 
 export function Coach() {
   const model = useModel()
@@ -32,30 +77,33 @@ export function Coach() {
   return (
     <>
       <TopBar title="Coach" />
-      <p className="lead muted">Worked out on this device, from your own days.</p>
-      <ul className="insights">
+      <p className="intro">Tips from your own days, most useful first.</p>
+      <ul className="tips">
         {rules(model.analytics, model.profile).map((i) => {
           const action = actionFor(i, model)
           const habit = model.habits.find((h) => h.id === i.habitId)
+          const Picture = pictureOf(i)
           return (
-            <li key={i.id} className="card insight">
-              <span className="insight__icon" aria-hidden>
-                {i.icon}
+            <li key={i.id} className="tip-card" style={habit ? paint(hueOf(model, habit.id)) : undefined}>
+              <span className="disc" aria-hidden>
+                <Picture size={22} />
               </span>
               <div>
                 <h2>{i.title}</h2>
                 <p>{i.body}</p>
-                {action ? (
-                  <button className="btn btn--small" onClick={() => action.run()}>
-                    {action.label}
-                  </button>
-                ) : null}
+                <div className="actions">
+                  {action ? (
+                    <button className="btn btn--small" onClick={() => action.run()}>
+                      {action.label}
+                    </button>
+                  ) : null}
+                  {habit ? (
+                    <Link className="link" to={`/habits/${habit.id}`} aria-label={`Open ${habit.name}`}>
+                      Open <ChevronRight size={17} aria-hidden />
+                    </Link>
+                  ) : null}
+                </div>
               </div>
-              {habit ? (
-                <Link className="icon-btn" to={`/habits/${habit.id}`} aria-label={`Open ${habit.name}`}>
-                  <ChevronRight size={20} aria-hidden />
-                </Link>
-              ) : null}
             </li>
           )
         })}
@@ -108,7 +156,7 @@ function WeeklyReview({ signedIn }: { signedIn: boolean }) {
           ) : (
             <p className="muted">A short, specific read on your week: what’s working, and three concrete moves for next week.</p>
           )}
-          <div className="row-actions">
+          <div className="actions">
             <button className="btn btn--primary" onClick={write} disabled={busy}>
               {busy ? <RefreshCw className="spin" size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}
               {busy ? 'Writing your review' : review ? 'Write a fresh review' : 'Write my weekly review'}
@@ -149,7 +197,7 @@ function Designer({ signedIn }: { signedIn: boolean }) {
   }
 
   const add = async ({ reason, emoji, unit, ...s }: Suggestion) => {
-    await addHabit(model.habits, { ...s, ...(emoji ? { emoji } : {}), ...(unit ? { unit } : {}), ...(reason ? { description: reason } : {}) })
+    await addHabit(model, { ...s, ...(emoji ? { emoji } : {}), ...(unit ? { unit } : {}), ...(reason ? { description: reason } : {}) })
     setAdded((prev) => new Set(prev).add(s.name))
   }
 
@@ -171,7 +219,7 @@ function Designer({ signedIn }: { signedIn: boolean }) {
             <span>What do you want to change?</span>
             <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Sleep better and wake up with energy" maxLength={200} />
           </label>
-          <div className="row-actions">
+          <div className="actions">
             <button className="btn btn--primary" type="submit" disabled={busy || goal.trim().length < 3}>
               {busy ? 'Thinking' : 'Suggest habits'}
             </button>
@@ -187,10 +235,10 @@ function Designer({ signedIn }: { signedIn: boolean }) {
         <ul className="ideas">
           {ideas.map((s) => (
             <li key={s.name}>
-              <span aria-hidden>{badge(s)}</span>
+              <Badge habit={s} hue={freeHue(s, [])} />
               <div>
                 <strong>{s.name}</strong>
-                <p className="muted small">
+                <p>
                   {describeSchedule(s.schedule)}
                   {s.measure !== 'check' ? `, ${s.target} ${s.unit || 'min'}` : ''}. {s.reason}
                 </p>
