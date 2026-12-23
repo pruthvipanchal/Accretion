@@ -1,0 +1,15 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add"
+        android:icon="@drawable/ic_add"
+        android:shortcutShortLabel="@string/add">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.accretion.phone.MainActivity"
+            android:targetPackage="app.accretion">
+            <extra
+                android:name="add"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

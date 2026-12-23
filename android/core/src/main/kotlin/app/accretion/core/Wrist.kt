@@ -60,7 +60,9 @@ data class Wrist(
 ) {
     /** Without the number or the buttons that were up. */
     internal fun still() = Wrist(at, timer, undo)
-    internal val busy get() = options != null || value != null
+
+    /** A number is being set or a question is up, so going back leaves only that. */
+    val busy get() = options != null || value != null
 }
 
 const val COUNT = "count"

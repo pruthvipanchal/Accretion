@@ -1,0 +1,17 @@
+<!-- The app's icon: web/public/icon-maskable-512.png, whose middle 64 units Android shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <group
+        android:translateX="16"
+        android:translateY="16">
+        <path android:pathData="M36.56 16.04A16.6 16.6 0 0 1 45.77 22.73" android:strokeColor="#a48afb" android:strokeWidth="6.5" android:strokeLineCap="round" />
+        <path android:pathData="M48.59 31.4A16.6 16.6 0 0 1 45.07 42.24" android:strokeColor="#ff934a" android:strokeWidth="6.5" android:strokeLineCap="round" />
+        <path android:pathData="M37.7 47.59A16.6 16.6 0 0 1 26.3 47.59" android:strokeColor="#3fd07c" android:strokeWidth="6.5" android:strokeLineCap="round" />
+        <path android:pathData="M18.93 42.24A16.6 16.6 0 0 1 15.41 31.4" android:strokeColor="#2bbbea" android:strokeWidth="6.5" android:strokeLineCap="round" />
+        <path android:pathData="M18.23 22.73A16.6 16.6 0 0 1 27.44 16.04" android:strokeColor="#52f670c7" android:strokeWidth="6.5" android:strokeLineCap="round" />
+        <path android:pathData="M18.23 22.73A16.6 16.6 0 0 1 21.51 19.14" android:strokeColor="#f670c7" android:strokeWidth="6.5" android:strokeLineCap="round" />
+    </group>
+</vector>

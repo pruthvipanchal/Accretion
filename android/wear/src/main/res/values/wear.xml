@@ -1,0 +1,6 @@
+<!-- How the phone app recognises that this one is installed. Kept by raw/keep.xml. -->
+<resources>
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>accretion_watch</item>
+    </string-array>
+</resources>

@@ -22,7 +22,7 @@ private fun textFor(f: Face): String? = when {
     else -> null
 }
 
-private fun replyFor(f: Face, date: String): Reply? {
+private fun replyFor(f: Face, date: String?): Reply? {
     val habit = f.habit
     if (habit.kind == Kind.QUIT) return null
     if (habit.measure != Measure.COUNT || f.goal != null) return Reply("Done", Act(Do.REACH, habit.id, date = date))
@@ -30,10 +30,16 @@ private fun replyFor(f: Face, date: String): Reply? {
     return Reply("Add ${amount(by)} ${habit.unit(by)}".trim(), Act(Do.ADD, habit.id, by, date))
 }
 
+/** What a tile's button logs on the spot. Null for what needs the app, like a timer. */
+fun quickReply(f: Face): Reply? = if (f.habit.measure == Measure.DURATION && f.goal == null) null else replyFor(f, null)
+
 /** The next time any habit has something to say, within a week. */
 fun nextReminder(plan: Plan, logs: List<Log>, after: Stamp): Stamp? = (after.day()..after.day() + 7).firstNotNullOfOrNull { day ->
     facesOn(plan, logs, day).filter { textFor(it) != null }.flatMap { it.habit.reminderMinutes() }.map { stampOf(day, it) }.filter { it > after }.minOrNull()
 }
+
+/** The habits a reminder still makes sense for. */
+fun openToday(plan: Plan, logs: List<Log>, day: Day): Set<String> = facesOn(plan, logs, day).filter { textFor(it) != null }.mapTo(mutableSetOf()) { it.habit.id }
 
 /** The reminders that came up after [since] and up to [now], for habits that still need one. */
 fun dueReminders(plan: Plan, logs: List<Log>, since: Stamp, now: Stamp): List<Reminder> {

@@ -5,6 +5,7 @@
 import 'fake-indexeddb/auto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
+import { sample } from '../../demo/sample'
 import { db, getKV } from '../db/db'
 import { addAmount, clearLocalData, newHabit, saveHabit, setMood } from '../db/repo'
 import { type Day, formatDay, parseDay } from '../engine/date'
@@ -18,6 +19,7 @@ import { SEEN, receive } from './receive'
 import { type Input, type Scene, type Wrist, lineOf, openWrist, screenOf, step } from './wrist'
 
 const FILE = new URL('../../../spec/fixtures/watch.json', import.meta.url)
+const PLAN = new URL('../../../spec/fixtures/plan.json', import.meta.url)
 const engine = JSON.parse(readFileSync(new URL('../../../spec/fixtures/engine.json', import.meta.url), 'utf8')) as {
   cases: Array<{ name: string; today: string; weekStart: number; habits: Habit[]; entries: Entry[]; moods?: Mood[] }>
 }
@@ -209,4 +211,12 @@ it('matches spec/fixtures/watch.json', async () => {
   if (process.env.UPDATE_FIXTURES) writeFileSync(FILE, text)
   expect(existsSync(FILE), 'run make fixtures').toBe(true)
   expect(copy(file)).toEqual(JSON.parse(readFileSync(FILE, 'utf8')))
+})
+
+it('matches spec/fixtures/plan.json', () => {
+  // The sample's habits, on a Wednesday: what the Android apps' own tests and pictures show.
+  const today = parseDay('2025-10-15')
+  const plan = buildPlan({ ...sample(today), today, weekStart: 1, seen: {} }, 1)
+  if (process.env.UPDATE_FIXTURES) writeFileSync(PLAN, `${JSON.stringify(plan, null, 1)}\n`)
+  expect(copy(plan)).toEqual(JSON.parse(readFileSync(PLAN, 'utf8')))
 })

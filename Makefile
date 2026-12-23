@@ -19,7 +19,7 @@ test-web: ## Typecheck and test the web app
 
 fixtures: ## Regenerate the shared fixtures: the rules from Go, then the watch from the web app
 	cd backend && go test ./internal/domain ./internal/coach -p 1 -run TestGoldenFixtures -update
-	cd web && UPDATE_FIXTURES=1 npx vitest run src/watch/fixtures.test.ts
+	cd web && UPDATE_FIXTURES=1 npx vitest run src/watch/fixtures.test.ts src/watch/icons.test.ts
 
 keys: ## Write .env with fresh secrets (refuses to overwrite)
 	@test ! -f .env || (echo ".env already exists" && exit 1)

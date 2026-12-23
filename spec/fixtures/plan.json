@@ -1,0 +1,216 @@
+{
+ "v": 1,
+ "made": 1,
+ "weekStart": 1,
+ "habits": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "name": "Meditate",
+   "icon": "flower-2",
+   "emoji": "🧘",
+   "color": "#a48afb",
+   "kind": "build",
+   "measure": "duration",
+   "target": 10,
+   "unit": [
+    "min",
+    "min"
+   ],
+   "step": 5,
+   "fine": 1,
+   "schedule": {
+    "type": "daily"
+   },
+   "daypart": "morning",
+   "startDate": "2025-06-12",
+   "reminders": [
+    "07:15"
+   ],
+   "from": "2025-10-14",
+   "run": 11,
+   "days": {
+    "2025-10-14": {
+     "value": 10
+    },
+    "2025-10-15": {
+     "value": 10
+    }
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000002",
+   "name": "Go for a run",
+   "icon": "footprints",
+   "emoji": "🏃",
+   "color": "#ff934a",
+   "kind": "build",
+   "measure": "check",
+   "target": 1,
+   "step": 1,
+   "fine": 1,
+   "schedule": {
+    "type": "weekly",
+    "times": 3
+   },
+   "daypart": "morning",
+   "startDate": "2025-06-12",
+   "from": "2025-10-13",
+   "run": 6,
+   "days": {
+    "2025-10-14": {
+     "value": 1
+    }
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "name": "Practice Spanish",
+   "icon": "languages",
+   "emoji": "🗣️",
+   "color": "#5c9dff",
+   "kind": "build",
+   "measure": "duration",
+   "target": 15,
+   "unit": [
+    "min",
+    "min"
+   ],
+   "step": 5,
+   "fine": 1,
+   "schedule": {
+    "type": "weekdays",
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   "daypart": "afternoon",
+   "startDate": "2025-06-12",
+   "from": "2025-10-14",
+   "run": 1,
+   "days": {
+    "2025-10-14": {
+     "value": 5
+    }
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000004",
+   "name": "Read before bed",
+   "icon": "book-open",
+   "emoji": "📚",
+   "color": "#3fd07c",
+   "kind": "build",
+   "measure": "count",
+   "target": 20,
+   "unit": [
+    "page",
+    "pages"
+   ],
+   "step": 5,
+   "fine": 1,
+   "schedule": {
+    "type": "daily"
+   },
+   "daypart": "evening",
+   "startDate": "2025-06-12",
+   "reminders": [
+    "21:30"
+   ],
+   "from": "2025-10-14",
+   "run": 1,
+   "days": {
+    "2025-10-14": {
+     "value": 20
+    }
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "name": "No phone in bed",
+   "icon": "smartphone",
+   "emoji": "📵",
+   "color": "#9aa6bd",
+   "kind": "quit",
+   "measure": "check",
+   "target": 0,
+   "step": 1,
+   "fine": 1,
+   "schedule": {
+    "type": "daily"
+   },
+   "daypart": "evening",
+   "startDate": "2025-06-12",
+   "from": "2025-10-14",
+   "run": 14,
+   "days": {}
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000006",
+   "name": "Drink water",
+   "icon": "droplet",
+   "emoji": "💧",
+   "color": "#2bbbea",
+   "kind": "build",
+   "measure": "count",
+   "target": 8,
+   "unit": [
+    "glass",
+    "glasses"
+   ],
+   "step": 1,
+   "fine": 1,
+   "schedule": {
+    "type": "daily"
+   },
+   "startDate": "2025-06-12",
+   "from": "2025-10-14",
+   "run": 1,
+   "days": {
+    "2025-10-14": {
+     "value": 8
+    },
+    "2025-10-15": {
+     "value": 5
+    }
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000007",
+   "name": "Coffee",
+   "icon": "coffee",
+   "emoji": "☕",
+   "color": "#e6ac45",
+   "kind": "quit",
+   "measure": "count",
+   "target": 2,
+   "unit": [
+    "cup",
+    "cups"
+   ],
+   "step": 1,
+   "fine": 1,
+   "schedule": {
+    "type": "daily"
+   },
+   "startDate": "2025-06-12",
+   "from": "2025-10-14",
+   "run": 0,
+   "days": {
+    "2025-10-14": {
+     "value": 2
+    },
+    "2025-10-15": {
+     "value": 1
+    }
+   }
+  }
+ ],
+ "moods": {
+  "2025-10-14": 5
+ },
+ "seen": {}
+}

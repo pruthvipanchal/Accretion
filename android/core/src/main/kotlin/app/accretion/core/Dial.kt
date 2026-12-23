@@ -21,7 +21,7 @@ fun split(n: Int, radius: Double, stroke: Double, gap: Double): Ring {
 /** Where a point sits on a circle around (0, 0). */
 fun pointAt(turn: Double, radius: Double): Pair<Double, Double> = radius * sin(turn * 2 * PI) to -radius * cos(turn * 2 * PI)
 
-class Dots(val r: Double, val mids: List<Double>)
+data class Dots(val r: Double, val mids: List<Double>)
 
 /**
  * A dot per time, spread over a habit's part of the ring. Null where they
