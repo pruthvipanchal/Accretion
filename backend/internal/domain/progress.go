@@ -99,7 +99,7 @@ func PerfectDays(habits []Habit, logs map[string]HabitLog, today Date) []Date {
 	return out
 }
 
-// Level is a position on the cosmic progression ladder.
+// Level is how far someone's total XP has brought them.
 type Level struct {
 	Level    int     `json:"level"`
 	Title    string  `json:"title"`
@@ -112,7 +112,7 @@ type Level struct {
 // XPForLevel is the cumulative XP needed to reach level l (l >= 1).
 func XPForLevel(l int) int { return 50 * l * (l - 1) }
 
-// LevelTitles are the accretion stages, from dust to superclusters.
+// LevelTitles name the levels, each from the given one up.
 var LevelTitles = []struct {
 	From  int
 	Title string

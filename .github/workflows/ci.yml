@@ -68,6 +68,30 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:demo
+      - run: npm run build:android
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+        working-directory: web
+      - name: test the watch rules and both apps
+        run: ./gradlew :core:test testDebugUnitTest
+        working-directory: android
+      - name: build both apps
+        run: ./gradlew :phone:assembleDebug :wear:assembleDebug
+        working-directory: android
 
   images:
     runs-on: ubuntu-latest

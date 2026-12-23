@@ -5,6 +5,8 @@
 | Component | Responsibility |
 |---|---|
 | **PWA** (`web/`) | The whole user experience. Reads and writes IndexedDB only, computes every number with the TypeScript engine, and syncs in the background. Installable, works offline, receives push notifications. |
+| **Phone app** (`android/phone`) | The PWA in a window of its own, plus the link to the watch, reminders without a server, and saving files. |
+| **Watch app** (`android/wear`) | The day as a ring, logging, timers, reminders, a tile and watch-face data. Works without the phone. |
 | **api** (`backend/cmd/api`) | Auth, sync, server-side analytics, AI coach, push subscriptions, export. Stateless; scale horizontally. |
 | **worker** (`backend/cmd/worker`) | Background jobs. Today: reminder delivery every minute. Run any number of replicas. |
 | **Postgres** | Source of truth: users, sessions, habits, entries and moods (as validated JSON documents), push subscriptions, cached reviews. |
@@ -22,6 +24,10 @@
 **Local-first instead of API-first.** A habit tracker is used at 7 AM on a train and at 11 PM in bed. Check-ins must be instant and must never fail, so the client owns its data and the server reconciles.
 
 **The engine runs on both sides.** Offline numbers must match what the server computes for AI prompts and other clients. Two implementations held together by generated golden fixtures was cheaper and faster at runtime than shipping the Go engine to the browser as WebAssembly.
+
+**The phone app is the web app.** One interface to design, test and fix, in a WebView that serves it from the app's own files. Android code does only what a page can't: the watch, alarms, files. The watch app is written natively, because a watch has no browser and needs a tile, watch-face data and a bezel.
+
+**Phone and watch talk directly.** They sync through Android's Data Layer, not through the server, so it works without an account and on a run. See [watch.md](watch.md).
 
 **Documents plus indexed columns.** Habits, entries and moods are stored as validated JSONB with only the columns the server queries (owner, habit, day, clock, sequence). Schema evolution of the documents happens in the domain types, not in migrations.
 

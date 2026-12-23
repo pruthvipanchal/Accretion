@@ -50,7 +50,7 @@ XP is derived from history (integer arithmetic only, so both engines agree exact
 | Weekly or monthly goal met | 20 + 5 × min(consecutive periods, 6) |
 | Perfect day (at least two habits due, all done) | 25 |
 
-Reaching level *L* takes 50·L·(L−1) XP. Titles: Stardust (1), Pebble (3), Planetesimal (5), Protoplanet (8), Moon (11), Planet (15), Gas Giant (20), Star (25), Supergiant (32), Galaxy (40), Supercluster (50).
+Reaching level *L* takes 50·L·(L−1) XP. Titles: Newcomer (1), Starter (3), Regular (5), Steady (8), Committed (11), Consistent (15), Dedicated (20), Expert (25), Master (32), Champion (40), Legend (50).
 
 ## Analytics
 
