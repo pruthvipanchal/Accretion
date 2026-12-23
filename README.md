@@ -131,7 +131,13 @@ There is no store version yet, so you install two files yourself, one on each de
 
 1. On the watch, open Settings → About watch → Software information and tap **Software version** until it says developer mode is on.
 2. In Settings → Developer options, turn on **ADB debugging** and **Wireless debugging**.
-3. On the phone, get an installer such as Wear Installer 2 from the Play Store. Pair it with the code the watch shows under *Pair new device*, and choose `accretion-watch.apk`. With a computer, [`adb pair` and `adb install`](https://developer.android.com/training/wearables/get-started/debug-wifi) do the same.
+3. On the phone, get **Wear Installer 2** from the Play Store and have `accretion-watch.apk` in the Download folder. Then, as on [its help page](https://freepoc.org/wear-installer-2-help-page/):
+   - Type the watch's IP address, which its Wireless debugging screen shows.
+   - Tap **Pair with watch**. On the watch, tap **Pair new device**, and type the code and the port it shows, with a space between them.
+   - Go back one screen on the watch. Type the port shown there after the IP address; it isn't the one you paired with.
+   - Tap **Custom APK**, choose the file, and tap **Install**.
+
+   With a computer, [`adb pair` and `adb install`](https://developer.android.com/training/wearables/get-started/debug-wifi) do the same.
 4. Open Accretion on the watch. Your habits come over by themselves. Turn both debugging switches off again.
 
 **Building them** takes a JDK (17 or newer), Node, and the Android SDK with platform 36:
