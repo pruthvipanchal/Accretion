@@ -194,7 +194,7 @@ function useBezel(onTurn?: (by: number) => void) {
 export function Wristwatch({ onTurn, label, style, children }: { onTurn?: (by: number) => void; label: string; style?: CSSProperties; children: ReactNode }) {
   const { box, angle, events } = useBezel(onTurn)
   return (
-    <div className="wristwatch" ref={box} role="group" aria-label={label} style={style} {...events}>
+    <div className="wristwatch" data-turns={onTurn ? '' : undefined} ref={box} role="group" aria-label={label} style={style} {...events}>
       <svg viewBox="0 0 340 340" aria-hidden>
         <defs>
           <linearGradient id="w-case" x1="0" y1="0" x2="1" y2="1">

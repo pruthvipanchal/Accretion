@@ -14,6 +14,11 @@
   -webkit-touch-callout: none;
 }
 
+/* A finger on the bezel turns it. Without this, the page would scroll instead. */
+.wristwatch[data-turns] {
+  touch-action: none;
+}
+
 .wristwatch > svg {
   position: absolute;
   inset: 0;
