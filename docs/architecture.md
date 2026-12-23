@@ -7,7 +7,7 @@
 | **PWA** (`web/`) | The whole user experience. Reads and writes IndexedDB only, computes every number with the TypeScript engine, and syncs in the background. Installable, works offline, receives push notifications. |
 | **api** (`backend/cmd/api`) | Auth, sync, server-side analytics, AI coach, push subscriptions, export. Stateless; scale horizontally. |
 | **worker** (`backend/cmd/worker`) | Background jobs. Today: reminder delivery every minute. Run any number of replicas. |
-| **Postgres** | Source of truth: users, sessions, habits, entries (as validated JSON documents), push subscriptions, cached reviews. |
+| **Postgres** | Source of truth: users, sessions, habits, entries and moods (as validated JSON documents), push subscriptions, cached reviews. |
 | **Redis** | Coordination across replicas: rate limits and per-minute job locks. Nothing durable lives here. |
 | **Claude API** | Writes weekly reviews and habit suggestions from a compact summary of the user's analytics. |
 
@@ -23,7 +23,7 @@
 
 **The engine runs on both sides.** Offline numbers must match what the server computes for AI prompts and other clients. Two implementations held together by generated golden fixtures was cheaper and faster at runtime than shipping the Go engine to the browser as WebAssembly.
 
-**Documents plus indexed columns.** Habits and entries are stored as validated JSONB with only the columns the server queries (owner, habit, day, clock, sequence). Schema evolution of the documents happens in the domain types, not in migrations.
+**Documents plus indexed columns.** Habits, entries and moods are stored as validated JSONB with only the columns the server queries (owner, habit, day, clock, sequence). Schema evolution of the documents happens in the domain types, not in migrations.
 
 **Derived progress.** XP, levels, streaks and achievements are recomputed from history. There are no counters to drift, no event replay, and no way to farm XP.
 
@@ -32,6 +32,10 @@
 **A standard-library core.** The core builds with zero third-party modules (Postgres support is linked with a build tag), which keeps the supply chain small and the binaries simple. Third-party code is welcome where it earns its place; the pgx driver is the first.
 
 **Rules before AI.** The on-device coach covers the common, predictable advice for free and offline. The LLM is reserved for synthesis (a weekly narrative, turning a goal into habits), and its output is validated against the domain rules before the app trusts it.
+
+**Understanding text without a model.** Type-to-add ("Read 20 pages every weekday at 9pm") is a small rule-based parser on the device. It is instant, free, private and works offline, and the preview shows exactly what it understood before anything is saved. The cost is that it only knows English.
+
+**A timer that doesn't tick.** The focus timer stores when it was started and how much was banked, and derives everything else from the clock. Reloads, locked screens and throttled background tabs can't make it drift.
 
 ## Scaling notes
 

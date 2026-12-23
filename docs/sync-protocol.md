@@ -4,7 +4,7 @@ Accretion is local-first: the app reads and writes only its own IndexedDB, and a
 
 ## 1. Records are documents with a clock
 
-Habits and entries are JSON documents identified by client-generated UUIDv7s, so records created offline never need their ids remapped. Every write stamps the record with a **hybrid logical clock** (HLC):
+Habits, entries and moods are JSON documents identified by client-generated UUIDv7s, so records created offline never need their ids remapped. Every write stamps the record with a **hybrid logical clock** (HLC):
 
 ```
 1765267200123-0004-k3f9x2ab
@@ -60,6 +60,8 @@ POST /v1/sync
 
 The server validates and normalises every document with the same domain rules the engine uses (names trimmed, check habits forced to target 1, schedules canonicalised), so stored data is always well-formed. Changes include the client's own writes; echoing them is how every device converges on the server's canonical form. The client repeats rounds until its outbox is empty and `hasMore` is false.
 
+A client skips changes of an `entity` it doesn't know, so the server can be upgraded first. The version of the client that learns a new kind clears its cursor in the same database upgrade and pulls everything once more, which brings in what it skipped before.
+
 ## Client side
 
 - **Outbox coalescing.** Each local write replaces any queued mutation for the same record, because LWW only ever needs the newest version. Editing a habit ten times offline sends one mutation.
@@ -68,6 +70,18 @@ The server validates and normalises every document with the same domain rules th
 - **Triggers.** Sync runs 400 ms after a local change, when the tab regains focus or connectivity, and every minute. Failures back off exponentially up to five minutes.
 - **No account required.** Signed out, writes still queue in the outbox. Signing in pushes everything, so a week of offline use becomes your account's history.
 
-## Sessions across tabs
+## Sessions
 
-Refresh tokens rotate on every use, and presenting an already-rotated token revokes the whole session family (a sign of theft). Two tabs refreshing at once would trip that alarm, so refreshes run inside a Web Locks API lock, and a tab that waited for the lock re-reads the freshly rotated token before deciding whether it still needs to refresh.
+Refresh tokens rotate on every use, and presenting an already-rotated token revokes the whole session family (a sign of theft). Two innocent situations look the same and must not trip that alarm:
+
+- **Two tabs refreshing at once.** Refreshes run inside a Web Locks API lock, and a tab that waited for the lock re-reads the freshly rotated token before deciding whether it still needs to refresh.
+- **An answer that never arrives**, because the signal dropped or the app was closed. The client chooses the next token itself (32 random bytes) and stores it before asking:
+
+  ```http
+  POST /v1/auth/refresh
+  { "refreshToken": "<current>", "nextToken": "<chosen by the client>" }
+  ```
+
+  Until it hears back it repeats exactly this pair. The server answers a repeat like the first time for as long as `nextToken` hasn't been used itself. Someone holding only the old token can't name the next one, so theft is still detected. Without `nextToken`, the server picks one.
+
+When a session does end, the device keeps its habits, keeps working, and says that it is signed out. Only the same account can sign back in there; using another one first removes the first one's data from the device, after asking.

@@ -1,6 +1,6 @@
 # Engine rules
 
-The habit engine lives in `backend/internal/domain` (Go) and `web/src/engine` (TypeScript). Both must produce identical results for the golden fixtures in `spec/fixtures/engine.json`.
+The habit engine lives in `backend/internal/domain` (Go) and `web/src/engine` (TypeScript), the coach's rules in `backend/internal/coach` and `web/src/engine/coach.ts`. Both sides must produce identical results for the golden fixtures `spec/fixtures/engine.json` and `spec/fixtures/coach.json`.
 
 ## Days
 
@@ -61,8 +61,28 @@ All windows exclude today, which is still in progress.
 - **Time of day**: hour histogram of live check-ins (backfilled entries carry no time).
 - **Correlations**: for each pair of day-based habits, the phi coefficient over days both were due, with at least 14 shared days and |φ| ≥ 0.3. Reported with P(B | A) and P(B | not A).
 
+## Mood
+
+A check-in rates a day from 1 (rough) to 5 (great), with an optional energy rating from 1 to 5 and a note. A client keeps one per day. If two offline devices each make one, the day counts as their average, so the result doesn't depend on which synced first. Unlike the other windows, mood averages include today: a rating is complete the moment it is made.
+
+A habit is linked to mood (and separately to energy) by comparing days it was done with days it wasn't, over the last 90 days without today. All of these must hold:
+
+- at least 6 rated days on each side,
+- a gap of at least 0.3 points,
+- a gap of at least twice its standard error, so noise in a handful of days isn't reported as a pattern.
+
+Rest days and days the habit wasn't due count on neither side. The coach words a link as a pattern, never as a cause, and only averages reach the AI coach: what someone writes in a mood note stays out of the prompt.
+
+## Limits
+
+A quit habit is `done` on a day its limit was kept, so "done" means the opposite of doing it. Anything written for people has to say it that way round: "on track" and "slips", not "done" and "missed". The coach fixtures cover both wordings.
+
+## Forecast (web only)
+
+The forecast runs the strength recurrence forwards. Kept a share *r* of the time, each future due day (or period) applies `s = s·m + r·(1 − m)`, starting from today's strength, with an open slot today as the first step. At *r* = 1 it is exactly what the engine will report once those days have happened, which a test checks. A habit counts as automatic at 80%.
+
 ## Changing a rule
 
 1. Change the Go engine and its hand-written tests.
-2. `make fixtures` regenerates `spec/fixtures/engine.json`.
+2. `make fixtures` regenerates both files in `spec/fixtures`.
 3. `cd web && npm test` shows exactly where the TypeScript port disagrees. Port the change until it passes.
