@@ -1,8 +1,9 @@
-import { ChartColumn, ChevronLeft, CircleUser, Cloud, CloudOff, Orbit, RefreshCw, Sparkles } from 'lucide-react'
+import { ChartColumn, ChevronLeft, CircleUser, Cloud, CloudOff, FlaskConical, Orbit, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useSyncState, useUser } from '../hooks/useData'
+import { useEndedSession, useSyncState, useUser } from '../hooks/useData'
 import { relativeTime } from '../lib/format'
 import { Link, back } from '../lib/router'
+import { openSheet } from '../lib/ui'
 import { sync } from '../sync/engine'
 
 const TABS = [
@@ -13,20 +14,27 @@ const TABS = [
 ]
 
 export function TabBar({ path }: { path: string }) {
+  const tab = ({ to, label, icon: Icon }: (typeof TABS)[number]) => {
+    const active = to === '/' ? path === '/' || path.startsWith('/habits') : path.startsWith(to)
+    return (
+      <li key={to}>
+        <Link to={to} aria-current={active ? 'page' : undefined}>
+          <Icon size={22} aria-hidden />
+          {label}
+        </Link>
+      </li>
+    )
+  }
   return (
     <nav className="tabbar" aria-label="Main">
       <ul>
-        {TABS.map(({ to, label, icon: Icon }) => {
-          const active = to === '/' ? path === '/' : path.startsWith(to)
-          return (
-            <li key={to}>
-              <Link to={to} aria-current={active ? 'page' : undefined}>
-                <Icon size={22} aria-hidden />
-                {label}
-              </Link>
-            </li>
-          )
-        })}
+        {TABS.slice(0, 2).map(tab)}
+        <li className="tabbar__add">
+          <button onClick={() => openSheet({ kind: 'add' })} aria-label="New habit">
+            <Plus size={28} strokeWidth={2.5} aria-hidden />
+          </button>
+        </li>
+        {TABS.slice(2).map(tab)}
       </ul>
     </nav>
   )
@@ -35,10 +43,18 @@ export function TabBar({ path }: { path: string }) {
 export function SyncBadge() {
   const s = useSyncState()
   const user = useUser()
+  const ended = useEndedSession()
+  if (__DEMO__) {
+    return (
+      <span className="sync">
+        <FlaskConical size={16} aria-hidden /> Sample data
+      </span>
+    )
+  }
   if (!user || s.status === 'local') {
     return (
-      <Link className="sync" to="/account">
-        <CloudOff size={16} aria-hidden /> On this device
+      <Link className="sync" data-status={ended ? 'error' : undefined} to="/account">
+        <CloudOff size={16} aria-hidden /> {ended ? 'Signed out, tap to sign in' : 'On this device'}
       </Link>
     )
   }
@@ -56,7 +72,7 @@ export function SyncBadge() {
               : 'Synced'
   return (
     <button className="sync" data-status={s.status} onClick={() => void sync.syncNow()} title={s.message}>
-      {s.status === 'syncing' ? <RefreshCw size={16} aria-hidden /> : s.status === 'offline' ? <CloudOff size={16} aria-hidden /> : <Cloud size={16} aria-hidden />}
+      {s.status === 'syncing' ? <RefreshCw className="spin" size={16} aria-hidden /> : s.status === 'offline' ? <CloudOff size={16} aria-hidden /> : <Cloud size={16} aria-hidden />}
       {label}
     </button>
   )
@@ -66,13 +82,12 @@ export function TopBar({ title, showBack, right }: { title?: string; showBack?: 
   return (
     <header className="topbar">
       {showBack ? (
-        <button className="icon-btn" onClick={() => back()} aria-label="Back">
+        <button className="icon-btn topbar__back" onClick={() => back()} aria-label="Back">
           <ChevronLeft size={26} aria-hidden />
         </button>
-      ) : (
-        <span className="topbar__title">{title}</span>
-      )}
-      {right ?? <SyncBadge />}
+      ) : null}
+      {title ? <h1 className="topbar__title">{title}</h1> : null}
+      <span className="topbar__right">{right ?? <SyncBadge />}</span>
     </header>
   )
 }

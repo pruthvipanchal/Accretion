@@ -4,6 +4,8 @@ export type Kind = 'build' | 'quit'
 export type Measure = 'check' | 'count' | 'duration'
 export type ScheduleType = 'daily' | 'weekdays' | 'interval' | 'weekly' | 'monthly'
 
+export type Daypart = 'morning' | 'afternoon' | 'evening'
+
 export interface Schedule {
   type: ScheduleType
   days?: number[] // weekdays: 0 = Sunday … 6 = Saturday
@@ -22,6 +24,7 @@ export interface Habit {
   target: number
   unit?: string
   schedule: Schedule
+  daypart?: Daypart // groups Today; the engine ignores it
   startDate: string // YYYY-MM-DD
   archivedOn?: string
   reminders?: string[]
@@ -37,6 +40,15 @@ export interface Entry {
   skipped?: boolean
   note?: string
   timeOfDay?: number // minutes after local midnight, for live check-ins
+}
+
+/** How a day felt. A client keeps one per day. */
+export interface Mood {
+  id: string
+  date: string // YYYY-MM-DD
+  mood: number // 1 rough … 5 great
+  energy?: number // 1 drained … 5 charged; absent when not recorded
+  note?: string
 }
 
 export type DayStatus =

@@ -1,85 +1,92 @@
-import { Archive, Pencil, Undo2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Heatmap, Sparkline } from '../components/charts'
+import { Archive, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { type Bar, Bars, ChartCard, StrengthChart } from '../components/charts'
+import { HabitCard, badge } from '../components/HabitCard'
+import { MonthCalendar } from '../components/MonthCalendar'
 import { TopBar } from '../components/Shell'
-import { archiveHabit, deleteHabit, setNote, setRestDay } from '../db/repo'
-import { WEEKDAY_NAMES, formatDay, parseDay, shortLabel } from '../engine/date'
-import { credit, isPeriodBased, statusOn, strengthSeries } from '../engine/evaluate'
-import { formatHour } from '../engine/coach'
-import { useModel } from '../hooks/useData'
-import { describeSchedule, pct, streakLabel, unitLabel } from '../lib/format'
+import { archiveHabit, deleteHabit } from '../db/repo'
+import { formatHour, rating } from '../engine/coach'
+import { type Day, MONTH_SHORT, WEEKDAY_NAMES, formatDay, monthOf, parseDay, shortLabel } from '../engine/date'
+import { isPeriodBased, periods, strengthSeries } from '../engine/evaluate'
+import { AUTOMATIC, forecast } from '../engine/forecast'
+import type { MoodLink } from '../engine/mood'
+import { weeklyRates } from '../engine/trend'
+import type { Habit } from '../engine/types'
+import { type Model, useModel } from '../hooks/useData'
+import { viewDay } from '../lib/day'
+import { capital, describeTarget, pct, scheduleInline, streakLabel } from '../lib/format'
+import { timeLabel } from '../lib/parse'
 import { Link, back } from '../lib/router'
+import { openSheet, toast } from '../lib/ui'
 
 export function HabitDetail({ id }: { id: string }) {
   const model = useModel()
-  const [note, setNoteText] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const habit = model?.habits.find((h) => h.id === id)
-  const todayEntryNote = habit && model ? model.entries.find((e) => e.habitId === id && e.date === formatDay(model.today) && e.note)?.note ?? '' : ''
-
-  useEffect(() => setNoteText(todayEntryNote), [todayEntryNote])
-
   if (!model) return null
+  const habit = model.habits.find((h) => h.id === id)
   if (!habit) {
     return (
       <>
         <TopBar showBack />
-        <h1>Habit not found</h1>
-        <p className="muted" style={{ marginTop: 8 }}>
-          It may have been deleted on another device.
-        </p>
+        <div className="empty">
+          <h2>Habit not found</h2>
+          <p>It may have been deleted on another device.</p>
+        </div>
       </>
     )
   }
+  return <Detail model={model} habit={habit} />
+}
 
-  const { today, logs, weekStart } = model
-  const log = logs.get(habit.id)
-  const row = model.analytics.habits.find((r) => r.id === habit.id)!
-  const series = strengthSeries(habit, log, today, weekStart)
-  const statusToday = statusOn(habit, today, today, log)
-  const anchor = habit.stackAfter ? model.habits.find((h) => h.id === habit.stackAfter) : undefined
-  const archived = row.archived
+function Detail({ model, habit }: { model: Model; habit: Habit }) {
+  const { today } = model
+  const view = viewDay(model, habit, today)
+  const { row } = view
+  const quit = habit.kind === 'quit'
+  const archived = !!habit.archivedOn
+  const anchor = model.habits.find((h) => h.id === habit.stackAfter)
+  const facts = [describeTarget(habit), scheduleInline(habit.schedule), ...(habit.reminders ?? []).map(timeLabel), anchor ? `after ${anchor.name}` : ''].filter(Boolean)
 
-  const heat = []
-  const from = Math.max(parseDay(habit.startDate), today - 26 * 7)
-  for (let d = from; d <= today; d++) {
-    const st = statusOn(habit, d, today, log)
-    if (isPeriodBased(habit.schedule)) heat.push({ date: d, due: st === 'done' ? 1 : 0, done: st === 'done' ? 1 : 0 })
-    else if (st === 'done' || st === 'missed' || st === 'partial' || st === 'pending') heat.push({ date: d, due: 1, done: credit(habit, log?.get(d)) })
-    else heat.push({ date: d, due: 0, done: 0 })
+  const archive = async () => {
+    // Leave today out unless something was already logged on it.
+    const last = model.logs.get(habit.id)?.has(today) ? today : today - 1
+    await archiveHabit(habit, last)
+    back()
+    toast(`${habit.name} archived`, { action: { label: 'Undo', run: () => void archiveHabit(habit, null) } })
   }
 
-  const notes = model.entries
-    .filter((e) => e.habitId === habit.id && e.note)
-    .sort((a, b) => (a.date < b.date ? 1 : -1))
-    .slice(0, 12)
-
   return (
-    <>
+    <div className="detail">
       <TopBar
         showBack
         right={
-          <Link className="btn btn--ghost" to={`/habits/${habit.id}/edit`}>
-            <Pencil size={16} aria-hidden /> Edit
+          <Link className="btn btn--small" to={`/habits/${habit.id}/edit`}>
+            <Pencil size={15} aria-hidden /> Edit
           </Link>
         }
       />
-      <h1 style={{ marginTop: 8 }}>
-        {habit.emoji ? `${habit.emoji} ` : ''}
-        {habit.name}
-      </h1>
-      <p className="muted" style={{ marginTop: 6 }}>
-        {habit.kind === 'quit' ? (habit.target > 0 ? `At most ${habit.target} ${unitLabel(habit, habit.target)} a day` : 'Avoid entirely') : habit.measure === 'check' ? 'Done or not' : `${habit.target} ${unitLabel(habit, habit.target)} a day`}
-        {', '}
-        {describeSchedule(habit.schedule).toLowerCase()}
-        {anchor ? `, right after ${anchor.name}` : ''}
-        {archived ? ' (archived)' : ''}
-      </p>
-      {habit.description ? <p style={{ marginTop: 12, maxWidth: '60ch' }}>{habit.description}</p> : null}
+      <header className="detail__head">
+        <span className="detail__badge" data-kind={habit.kind} aria-hidden>
+          {badge(habit)}
+        </span>
+        <div>
+          <h1>{habit.name}</h1>
+          <p className="muted">
+            {capital(facts.join(', '))}
+            {archived ? '. Archived' : ''}
+          </p>
+        </div>
+      </header>
+      {habit.description ? <p className="detail__why">{habit.description}</p> : null}
+
+      {archived ? null : (
+        <ul className="habits detail__today">
+          <HabitCard view={view} today={today} title="Today" />
+        </ul>
+      )}
 
       <dl className="figures">
         <div className="figure">
-          <dt>{habit.kind === 'quit' ? 'Clean streak' : 'Current streak'}</dt>
+          <dt>{quit ? 'Clean streak' : 'Streak'}</dt>
           <dd>
             {row.streak.current}
             <small>{streakLabel(row.streak.current, row.streak.unit).split(' ')[1]}</small>
@@ -93,109 +100,217 @@ export function HabitDetail({ id }: { id: string }) {
           </dd>
         </div>
         <div className="figure">
-          <dt>Strength</dt>
-          <dd>{pct(row.strength)}</dd>
+          <dt>Last 30 days</dt>
+          <dd>{row.rate30 < 0 ? '–' : pct(row.rate30)}</dd>
         </div>
         <div className="figure">
-          <dt>Last 30 days</dt>
-          <dd>{row.rate30 < 0 ? '—' : pct(row.rate30)}</dd>
+          <dt>{quit ? 'Clean days' : 'Times done'}</dt>
+          <dd>{row.totalDone}</dd>
         </div>
       </dl>
-      <div className="temperature" role="img" aria-label={`Habit strength ${pct(row.strength)}`}>
-        <span style={{ width: pct(row.strength) }} />
+
+      <div className="columns">
+        <Forecast model={model} habit={habit} archived={archived} />
+        <section className="card">
+          <header className="card__head">
+            <h2>Calendar</h2>
+          </header>
+          <MonthCalendar model={model} habit={habit} />
+        </section>
+        <Weeks model={model} habit={habit} />
+        <Patterns model={model} habit={habit} />
+        <Notes model={model} habit={habit} />
       </div>
 
-      {series.length > 1 ? (
-        <section className="section">
-          <div className="section__head">
-            <h2>Strength</h2>
-            <p>Grows with consistency, fades slowly when you miss</p>
-          </div>
-          <Sparkline points={series.slice(-120)} label={`Strength over time, now ${pct(row.strength)}`} />
-        </section>
-      ) : null}
+      <div className="row-actions">
+        {archived ? (
+          <button className="btn" onClick={() => archiveHabit(habit, null)}>
+            <Undo2 size={16} aria-hidden /> Restore
+          </button>
+        ) : (
+          <button className="btn" onClick={archive}>
+            <Archive size={16} aria-hidden /> Archive
+          </button>
+        )}
+        <button
+          className="btn btn--danger"
+          onClick={() =>
+            openSheet({
+              kind: 'confirm',
+              title: `Delete ${habit.name}?`,
+              body: 'It disappears from every device, with its whole history. To stop tracking but keep the history, archive it instead.',
+              action: 'Delete habit',
+              danger: true,
+              run: async () => {
+                await deleteHabit(habit.id)
+                back()
+              },
+            })
+          }
+        >
+          <Trash2 size={16} aria-hidden /> Delete
+        </button>
+      </div>
+    </div>
+  )
+}
 
-      <section className="section">
-        <div className="section__head">
-          <h2>History</h2>
-          <p>{row.totalDone} completed</p>
-        </div>
-        <Heatmap data={heat} weekStart={weekStart} label={`${habit.name} completion over the last six months`} />
-        {row.bestWeekday >= 0 || row.peakHour >= 0 ? (
-          <p className="muted small" style={{ marginTop: 10 }}>
-            {row.bestWeekday >= 0 ? `Strongest on ${WEEKDAY_NAMES[row.bestWeekday]}s. ` : ''}
-            {row.worstWeekday >= 0 ? `Hardest on ${WEEKDAY_NAMES[row.worstWeekday]}s. ` : ''}
-            {row.peakHour >= 0 ? `Usually done around ${formatHour(row.peakHour)}.` : ''}
-          </p>
-        ) : null}
-      </section>
+/** Strength so far, and what a chosen pace would make of it. */
+function Forecast({ model, habit, archived }: { model: Model; habit: Habit; archived: boolean }) {
+  const { today, weekStart } = model
+  const log = model.logs.get(habit.id)
+  const row = model.analytics.habits.find((r) => r.id === habit.id)!
+  const pace = row.rate30 < 0 ? 0.8 : Math.round(row.rate30 * 20) / 20
+  const [rate, setRate] = useState<number | null>(null)
+  const chosen = rate ?? Math.max(0.05, pace)
+  const past = useMemo(() => {
+    const all = strengthSeries(habit, log, today, weekStart)
+    const recent = all.slice(-120)
+    // The series ends at the last scheduled day; carry it to today.
+    return !recent.length ? [{ date: today, score: 0 }] : recent[recent.length - 1].date < today && !archived ? [...recent, { date: today, score: row.strength }] : recent
+  }, [habit, log, today, weekStart, archived, row.strength])
+  const ahead = useMemo(() => (archived ? [] : forecast(habit, log, today, weekStart, chosen, 730)), [habit, log, today, weekStart, chosen, archived])
+  const reach = ahead.find((p) => p.score >= AUTOMATIC)?.date
+  const horizon = Math.min(180, Math.max(60, reach ? reach - today + 14 : 90))
+  const future = ahead.filter((p) => p.date <= today + horizon)
+  const later = future[future.length - 1]
+  const quit = habit.kind === 'quit'
 
-      {!archived ? (
-        <section className="section">
-          <div className="section__head">
-            <h2>Today</h2>
-          </div>
-          <label className="field" style={{ marginTop: 0 }}>
-            <span>Note for {shortLabel(today)}</span>
-            <textarea className="input" value={note} onChange={(e) => setNoteText(e.target.value)} onBlur={() => note !== todayEntryNote && setNote(habit, today, note)} placeholder="How did it go?" maxLength={2000} />
+  let verdict: string
+  if (row.strength >= AUTOMATIC && chosen >= AUTOMATIC) verdict = 'It already runs on its own. Keep this up and it stays that way.'
+  else if (reach && reach > today) verdict = `Automatic around ${dateWithYear(reach, today)}.`
+  else if (later && later.score < row.strength - 0.02) verdict = `It would fade to about ${pct(later.score)} by ${dateWithYear(later.date, today)}.`
+  else if (later) verdict = `It would level off near ${pct(later.score)}, short of automatic.`
+  else verdict = ''
+
+  const rows = [...past, ...future.filter((p) => p.date > today)].filter((_, i, all) => i % Math.ceil(all.length / 40) === 0 || i === all.length - 1)
+  return (
+    <ChartCard
+      title={`Strength ${pct(row.strength)}`}
+      note="Grows when you show up, fades slowly when you don’t"
+      table={{ head: ['Day', 'Strength'], rows: rows.map((p) => [`${shortLabel(p.date)}${p.date > today ? ' (forecast)' : ''}`, pct(p.score)]) }}
+    >
+      {past.length > 1 || future.length > 1 ? (
+        <StrengthChart past={past} future={future} rate={chosen} caption={`Strength is ${pct(row.strength)} now. ${verdict}`} />
+      ) : (
+        <p className="muted">The line starts with your first check-in.</p>
+      )}
+      {archived ? null : (
+        <div className="whatif">
+          <label>
+            <span>
+              {quit ? 'If you stay clean' : 'If you keep it'} <b>{pct(chosen)}</b> of the time
+              {rate === null && row.rate30 >= 0 ? <span className="muted"> (your pace now)</span> : null}
+            </span>
+            <input type="range" min={5} max={100} step={5} value={Math.round(chosen * 100)} onChange={(e) => setRate(Number(e.target.value) / 100)} style={{ ['--at' as string]: `${((chosen * 100 - 5) / 95) * 100}%` }} />
           </label>
-          <div className="row-actions">
-            {statusToday === 'skipped' ? (
-              <button className="btn" onClick={() => setRestDay(habit, today, false)}>
-                <Undo2 size={16} aria-hidden /> Undo rest day
-              </button>
-            ) : statusToday !== 'done' && statusToday !== 'not_due' ? (
-              <button className="btn" onClick={() => setRestDay(habit, today, true)}>
-                Take a rest day
-              </button>
-            ) : null}
-          </div>
-          <p className="muted small" style={{ marginTop: 8 }}>
-            Rest days are for illness, travel or recovery. They pause the streak instead of breaking it.
-          </p>
-        </section>
-      ) : null}
-
-      {notes.length ? (
-        <section className="section">
-          <div className="section__head">
-            <h2>Notes</h2>
-          </div>
-          <ul className="list">
-            {notes.map((e) => (
-              <li key={e.id}>
-                <span className="note-day">{shortLabel(parseDay(e.date))}</span>
-                <p>{e.note}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section className="section">
-        <div className="row-actions">
-          <button className="btn" onClick={() => archiveHabit(habit, archived ? null : today)}>
-            {archived ? <Undo2 size={16} aria-hidden /> : <Archive size={16} aria-hidden />}
-            {archived ? 'Restore habit' : 'Archive habit'}
-          </button>
-          <button
-            className="btn btn--danger"
-            onClick={async () => {
-              if (!confirmDelete) {
-                setConfirmDelete(true)
-                return
-              }
-              await deleteHabit(habit.id)
-              back()
-            }}
-          >
-            {confirmDelete ? 'Tap again to delete for good' : 'Delete habit'}
-          </button>
+          <p aria-live="polite">{verdict}</p>
         </div>
-        <p className="muted small" style={{ marginTop: 8 }}>
-          Archiving keeps the history and stops tracking. Deleting removes the habit from every device.
-        </p>
-      </section>
-    </>
+      )}
+    </ChartCard>
+  )
+}
+
+const dateWithYear = (d: Day, today: Day) => {
+  const year = formatDay(d).slice(0, 4)
+  return `${shortLabel(d).split(' ').slice(1).join(' ')}${year === formatDay(today).slice(0, 4) ? '' : ` ${year}`}`
+}
+
+function Weeks({ model, habit }: { model: Model; habit: Habit }) {
+  if (isPeriodBased(habit.schedule)) return <Periods model={model} habit={habit} />
+  const weeks = weeklyRates([habit], model.logs, model.today, model.weekStart, 12)
+  const bars: Bar[] = weeks.map((w) => ({
+    value: w.rate < 0 ? null : w.rate,
+    label: shortLabel(w.start).slice(4),
+    tip: `Week of ${shortLabel(w.start).slice(4)}: ${w.due ? `${w.done} of ${w.due}` : 'nothing due yet'}${w.current ? ' so far' : ''}`,
+    open: w.current,
+  }))
+  if (weeks.filter((w) => w.due).length < 2) return null
+  return (
+    <ChartCard title="Week by week" note="Share of scheduled days kept" table={{ head: ['Week of', 'Kept', 'Due'], rows: weeks.map((w) => [shortLabel(w.start).slice(4), w.done, w.due]) }}>
+      <Bars bars={bars} max={1} format={pct} grid={[0.5, 1]} tickEvery={3} caption={`${habit.name}, completion for the last 12 weeks`} />
+    </ChartCard>
+  )
+}
+
+/** For "3 times a week" goals: how many times each week or month got. */
+function Periods({ model, habit }: { model: Model; habit: Habit }) {
+  const monthly = habit.schedule.type === 'monthly'
+  const all = periods(habit, model.logs.get(habit.id), model.today, model.weekStart).slice(-12)
+  if (all.length < 2) return null
+  const goal = habit.schedule.times!
+  const name = (d: Day) => (monthly ? MONTH_SHORT[monthOf(d)] : shortLabel(d).slice(4))
+  const bars: Bar[] = all.map((p) => ({
+    value: p.hits,
+    label: name(p.start),
+    tip: `${monthly ? '' : 'Week of '}${name(p.start)}: ${p.hits} time${p.hits === 1 ? '' : 's'}${p.complete ? '' : ' so far'}`,
+    open: !p.complete,
+  }))
+  return (
+    <ChartCard
+      title={monthly ? 'Times per month' : 'Times per week'}
+      note={`The dashed line is your goal of ${goal}`}
+      table={{ head: [monthly ? 'Month' : 'Week of', 'Times', 'Goal'], rows: all.map((p) => [name(p.start), p.hits, p.required]) }}
+    >
+      <Bars bars={bars} max={Math.max(goal, ...all.map((p) => p.hits))} goal={goal} format={String} tickEvery={monthly ? 1 : 3} caption={`${habit.name}, times in each of the last ${all.length} ${monthly ? 'months' : 'weeks'}`} />
+    </ChartCard>
+  )
+}
+
+function Patterns({ model, habit }: { model: Model; habit: Habit }) {
+  const row = model.analytics.habits.find((r) => r.id === habit.id)!
+  const { mood } = model.analytics
+  const lift = mood.moodLinks.find((l) => l.habitId === habit.id)
+  const energy = mood.energyLinks.find((l) => l.habitId === habit.id)
+  const lines: Array<[string, string]> = []
+  if (row.bestWeekday >= 0) lines.push(['Strongest on', `${WEEKDAY_NAMES[row.bestWeekday]}s`])
+  if (row.worstWeekday >= 0) lines.push(['Hardest on', `${WEEKDAY_NAMES[row.worstWeekday]}s`])
+  if (row.peakHour >= 0) lines.push(['Usually done around', formatHour(row.peakHour)])
+  const compare = (l: MoodLink) => (habit.kind === 'quit' ? `${rating(l.doneAvg)} on track, ${rating(l.missedAvg)} not` : `${rating(l.doneAvg)} with it, ${rating(l.missedAvg)} without`)
+  if (lift) lines.push(['Mood', compare(lift)])
+  if (energy) lines.push(['Energy', compare(energy)])
+  if (!lines.length) return null
+  return (
+    <section className="card">
+      <header className="card__head">
+        <h2>Patterns</h2>
+      </header>
+      <dl className="pairs">
+        {lines.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function Notes({ model, habit }: { model: Model; habit: Habit }) {
+  const [all, setAll] = useState(false)
+  const notes = model.entries.filter((e) => e.habitId === habit.id && e.note).sort((a, b) => (a.date < b.date ? 1 : -1))
+  if (!notes.length) return null
+  return (
+    <section className="card">
+      <header className="card__head">
+        <h2>Notes</h2>
+      </header>
+      <ul className="notes">
+        {(all ? notes : notes.slice(0, 5)).map((e) => (
+          <li key={e.id}>
+            <button onClick={() => openSheet({ kind: 'day', habitId: habit.id, day: parseDay(e.date) })}>
+              <span className="muted small">{shortLabel(parseDay(e.date))}</span>
+              {e.note}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {notes.length > 5 && !all ? (
+        <button className="link" onClick={() => setAll(true)}>
+          Show all {notes.length} notes
+        </button>
+      ) : null}
+    </section>
   )
 }

@@ -1,8 +1,12 @@
 // A deliberately tiny History-API router: the app has a handful of screens
-// and no need for loaders, so a 40-line router beats a dependency.
+// and no need for loaders, so a short file beats a dependency. The demo build
+// runs inside a page it doesn't own, so there it keeps its own history.
 import { type AnchorHTMLAttributes, type MouseEvent, useSyncExternalStore } from 'react'
 
 const EVENT = 'accretion:navigate'
+
+let stack = ['/'] // demo only
+const here = () => (__DEMO__ ? stack[stack.length - 1] : location.pathname + location.search)
 
 function subscribe(cb: () => void) {
   window.addEventListener('popstate', cb)
@@ -14,20 +18,26 @@ function subscribe(cb: () => void) {
 }
 
 export function useLocation(): { path: string; query: URLSearchParams } {
-  const href = useSyncExternalStore(subscribe, () => location.pathname + location.search)
-  const url = new URL(href, location.origin)
+  const href = useSyncExternalStore(subscribe, here)
+  const url = new URL(href, 'http://app')
   return { path: url.pathname, query: url.searchParams }
 }
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
-  if (opts.replace) history.replaceState(null, '', to)
-  else history.pushState(null, '', to)
+  if (__DEMO__) stack = [...(opts.replace ? stack.slice(0, -1) : stack), to]
+  else if (opts.replace) history.replaceState(history.state, '', to)
+  else history.pushState({ inside: true }, '', to)
   window.dispatchEvent(new Event(EVENT))
   window.scrollTo({ top: 0 })
 }
 
+/** Goes back within the app; opened straight on a page, it goes to `fallback`. */
 export function back(fallback = '/') {
-  if (history.length > 1) history.back()
+  if (__DEMO__) {
+    stack = stack.length > 1 ? stack.slice(0, -1) : [fallback]
+    window.dispatchEvent(new Event(EVENT))
+    window.scrollTo({ top: 0 })
+  } else if (history.state?.inside) history.back()
   else navigate(fallback, { replace: true })
 }
 
@@ -51,5 +61,5 @@ export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorEl
     e.preventDefault()
     navigate(to)
   }
-  return <a href={to} onClick={handle} {...rest} />
+  return <a href={__DEMO__ ? '#' : to} onClick={handle} {...rest} />
 }

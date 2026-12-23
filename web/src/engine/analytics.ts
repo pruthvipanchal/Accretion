@@ -15,7 +15,8 @@ import {
   streakOf,
   strength,
 } from './evaluate'
-import type { DayStatus, Entry, Habit, Kind, Schedule, Streak } from './types'
+import { type MoodStats, computeMood } from './mood'
+import type { DayStatus, Entry, Habit, Kind, Mood, Schedule, Streak } from './types'
 
 export interface Overall {
   rate30: number
@@ -87,6 +88,7 @@ export interface Analytics {
   hours: number[]
   habits: HabitStats[]
   correlations: Correlation[]
+  mood: MoodStats
 }
 
 const WINDOW = 90
@@ -96,7 +98,8 @@ const MAX_CORRELATIONS = 6
 
 const ratio = (done: number, due: number) => (due <= 0 ? 0 : done / due)
 
-function rateBetween(h: Habit, log: HabitLog | undefined, from: Day, to: Day, today: Day, weekStart: number): [number, number] {
+/** (done, due) in [from, to]: due days, or completed periods for weekly and monthly goals. */
+export function rateBetween(h: Habit, log: HabitLog | undefined, from: Day, to: Day, today: Day, weekStart: number): [number, number] {
   let done = 0
   let due = 0
   if (isPeriodBased(h.schedule)) {
@@ -215,7 +218,7 @@ function correlations(habits: readonly Habit[], logs: Map<string, HabitLog>, fro
   return out.slice(0, MAX_CORRELATIONS)
 }
 
-export function computeAnalytics(habits: readonly Habit[], entries: readonly Entry[], today: Day, weekStart: number): Analytics {
+export function computeAnalytics(habits: readonly Habit[], entries: readonly Entry[], moods: readonly Mood[], today: Day, weekStart: number): Analytics {
   const logs = buildLogs(entries)
   const overall: Overall = { rate30: 0, ratePrev30: 0, trend: 0, hasPrev: false, activeHabits: 0, dueToday: 0, doneToday: 0 }
   let done30 = 0
@@ -341,5 +344,14 @@ export function computeAnalytics(habits: readonly Habit[], entries: readonly Ent
     return row
   })
 
-  return { today, overall, heatmap, weekdays, hours, habits: rows, correlations: correlations(habits, logs, windowStart, today) }
+  return {
+    today,
+    overall,
+    heatmap,
+    weekdays,
+    hours,
+    habits: rows,
+    correlations: correlations(habits, logs, windowStart, today),
+    mood: computeMood(habits, logs, moods, today),
+  }
 }

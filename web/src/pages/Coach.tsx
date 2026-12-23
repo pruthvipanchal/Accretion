@@ -1,14 +1,16 @@
-import { RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronRight, RefreshCw, Sparkles } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
+import { badge } from '../components/HabitCard'
 import { Markdown } from '../components/Markdown'
+import { addHabit } from '../components/QuickAdd'
 import { TopBar } from '../components/Shell'
 import { setKV } from '../db/db'
-import { newHabit, saveHabit } from '../db/repo'
 import { rules } from '../engine/coach'
-import { shortLabel, parseDay } from '../engine/date'
+import { parseDay, shortLabel } from '../engine/date'
 import { useKV, useModel, useUser } from '../hooks/useData'
+import { actionFor } from '../lib/coachActions'
 import { describeSchedule } from '../lib/format'
-import { Link, navigate } from '../lib/router'
+import { Link } from '../lib/router'
 import { type Review, type Suggestion, fetchReview, suggestHabits } from '../lib/server'
 import { ApiError } from '../sync/api'
 import { sync } from '../sync/engine'
@@ -26,177 +28,180 @@ function explain(e: unknown): string {
 export function Coach() {
   const model = useModel()
   const user = useUser()
-  const review = useKV<Review | null>('review', null)
-  const [reviewBusy, setReviewBusy] = useState(false)
-  const [reviewError, setReviewError] = useState<string | null>(null)
-  const [goal, setGoal] = useState('')
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
-  const [added, setAdded] = useState<Set<string>>(new Set())
-  const [suggestBusy, setSuggestBusy] = useState(false)
-  const [suggestError, setSuggestError] = useState<string | null>(null)
   if (!model) return null
-
-  const insights = rules(model.analytics, model.profile)
-
-  const writeReview = async (refresh: boolean) => {
-    setReviewBusy(true)
-    setReviewError(null)
-    try {
-      await sync.syncNow() // the coach reads the server's copy of your data
-      const res = await fetchReview(refresh)
-      await setKV('review', res.review)
-    } catch (e) {
-      setReviewError(explain(e))
-    } finally {
-      setReviewBusy(false)
-    }
-  }
-
-  const ask = async (e: FormEvent) => {
-    e.preventDefault()
-    if (goal.trim().length < 3) return
-    setSuggestBusy(true)
-    setSuggestError(null)
-    try {
-      setSuggestions(await suggestHabits(goal.trim()))
-      setAdded(new Set())
-    } catch (err) {
-      setSuggestError(explain(err))
-    } finally {
-      setSuggestBusy(false)
-    }
-  }
-
-  const add = async (s: Suggestion) => {
-    const maxOrder = Math.max(0, ...model.habits.map((h) => h.sortOrder))
-    const habit = newHabit(
-      { name: s.name, emoji: s.emoji || undefined, kind: s.kind, measure: s.measure, target: s.target, unit: s.unit || undefined, schedule: s.schedule, description: s.reason || undefined },
-      maxOrder + 1,
-    )
-    for (const k of Object.keys(habit) as (keyof typeof habit)[]) if (habit[k] === undefined) delete habit[k]
-    await saveHabit(habit)
-    setAdded((prev) => new Set(prev).add(s.name))
-  }
-
   return (
     <>
       <TopBar title="Coach" />
-
-      <section className="section" style={{ marginTop: 16 }}>
-        <div className="section__head">
-          <h2>Right now</h2>
-          <p>From your own data, on this device</p>
-        </div>
-        <ul className="list" style={{ borderTop: '1px solid var(--hairline)' }}>
-          {insights.map((i) => (
-            <li key={i.id} className="insight" style={{ padding: '16px 0' }}>
+      <p className="lead muted">Worked out on this device, from your own days.</p>
+      <ul className="insights">
+        {rules(model.analytics, model.profile).map((i) => {
+          const action = actionFor(i, model)
+          const habit = model.habits.find((h) => h.id === i.habitId)
+          return (
+            <li key={i.id} className="card insight">
               <span className="insight__icon" aria-hidden>
                 {i.icon}
               </span>
               <div>
-                <h3>{i.title}</h3>
+                <h2>{i.title}</h2>
                 <p>{i.body}</p>
-                {i.habitId ? (
-                  <p style={{ marginTop: 6 }}>
-                    <Link to={`/habits/${i.habitId}`} className="small">
-                      Open habit
-                    </Link>
-                  </p>
+                {action ? (
+                  <button className="btn btn--small" onClick={() => action.run()}>
+                    {action.label}
+                  </button>
                 ) : null}
               </div>
+              {habit ? (
+                <Link className="icon-btn" to={`/habits/${habit.id}`} aria-label={`Open ${habit.name}`}>
+                  <ChevronRight size={20} aria-hidden />
+                </Link>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+      <div className="columns">
+        <WeeklyReview signedIn={!!user} />
+        <Designer signedIn={!!user} />
+      </div>
+    </>
+  )
+}
+
+function WeeklyReview({ signedIn }: { signedIn: boolean }) {
+  const review = useKV<Review | null>('review', null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const write = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await sync.syncNow() // the coach reads the server's copy of your data
+      const res = await fetchReview(!!review)
+      await setKV('review', res.review)
+    } catch (e) {
+      setError(explain(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card">
+      <header className="card__head">
+        <div>
+          <h2>Weekly review</h2>
+          <p>{review ? `Week of ${shortLabel(parseDay(review.weekStart)).slice(4)}` : 'Written by the AI coach'}</p>
+        </div>
+      </header>
+      {!signedIn ? (
+        <p className="muted">
+          <Link to="/account">Sign in</Link> to get a written review of your week. Your habits sync first, so the coach sees what you see.
+        </p>
+      ) : (
+        <>
+          {review ? (
+            <div className="review">
+              <Markdown source={review.content} />
+            </div>
+          ) : (
+            <p className="muted">A short, specific read on your week: what’s working, and three concrete moves for next week.</p>
+          )}
+          <div className="row-actions">
+            <button className="btn btn--primary" onClick={write} disabled={busy}>
+              {busy ? <RefreshCw className="spin" size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}
+              {busy ? 'Writing your review' : review ? 'Write a fresh review' : 'Write my weekly review'}
+            </button>
+          </div>
+        </>
+      )}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+function Designer({ signedIn }: { signedIn: boolean }) {
+  const model = useModel()!
+  const [goal, setGoal] = useState('')
+  const [ideas, setIdeas] = useState<Suggestion[]>([])
+  const [added, setAdded] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const ask = async (e: FormEvent) => {
+    e.preventDefault()
+    if (goal.trim().length < 3) return
+    setBusy(true)
+    setError(null)
+    try {
+      setIdeas(await suggestHabits(goal.trim()))
+      setAdded(new Set())
+    } catch (err) {
+      setError(explain(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const add = async ({ reason, emoji, unit, ...s }: Suggestion) => {
+    await addHabit(model.habits, { ...s, ...(emoji ? { emoji } : {}), ...(unit ? { unit } : {}), ...(reason ? { description: reason } : {}) })
+    setAdded((prev) => new Set(prev).add(s.name))
+  }
+
+  return (
+    <section className="card">
+      <header className="card__head">
+        <div>
+          <h2>Habits for a goal</h2>
+          <p>Suggested by the AI coach</p>
+        </div>
+      </header>
+      {!signedIn ? (
+        <p className="muted">
+          <Link to="/account">Sign in</Link> to turn a goal like “sleep better” into a few small habits you can add in one tap.
+        </p>
+      ) : (
+        <form onSubmit={ask}>
+          <label className="field">
+            <span>What do you want to change?</span>
+            <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Sleep better and wake up with energy" maxLength={200} />
+          </label>
+          <div className="row-actions">
+            <button className="btn btn--primary" type="submit" disabled={busy || goal.trim().length < 3}>
+              {busy ? 'Thinking' : 'Suggest habits'}
+            </button>
+          </div>
+        </form>
+      )}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {ideas.length ? (
+        <ul className="ideas">
+          {ideas.map((s) => (
+            <li key={s.name}>
+              <span aria-hidden>{badge(s)}</span>
+              <div>
+                <strong>{s.name}</strong>
+                <p className="muted small">
+                  {describeSchedule(s.schedule)}
+                  {s.measure !== 'check' ? `, ${s.target} ${s.unit || 'min'}` : ''}. {s.reason}
+                </p>
+              </div>
+              <button className="btn btn--small" onClick={() => add(s)} disabled={added.has(s.name)}>
+                {added.has(s.name) ? 'Added' : 'Add'}
+              </button>
             </li>
           ))}
         </ul>
-      </section>
-
-      <section className="section">
-        <div className="section__head">
-          <h2>Weekly review</h2>
-          {review ? <p>Week of {shortLabel(parseDay(review.weekStart))}</p> : null}
-        </div>
-        {!user ? (
-          <p className="muted">
-            <Link to="/account">Sign in</Link> to get a written review of your week from the AI coach. Your habits sync first, so the coach sees what you see.
-          </p>
-        ) : (
-          <>
-            {review ? (
-              <div className="review">
-                <Markdown source={review.content} />
-              </div>
-            ) : (
-              <p className="muted">A short, specific read on your week: what's working, and three concrete moves for next week.</p>
-            )}
-            <div className="row-actions">
-              <button className="btn btn--primary" onClick={() => writeReview(!!review)} disabled={reviewBusy}>
-                {reviewBusy ? <RefreshCw size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}
-                {reviewBusy ? 'Writing your review' : review ? 'Write a fresh review' : 'Write my weekly review'}
-              </button>
-            </div>
-            {reviewError ? (
-              <p className="error" role="alert">
-                {reviewError}
-              </p>
-            ) : null}
-          </>
-        )}
-      </section>
-
-      <section className="section">
-        <div className="section__head">
-          <h2>Design habits for a goal</h2>
-        </div>
-        {!user ? (
-          <p className="muted">
-            <Link to="/account">Sign in</Link> to turn a goal like “sleep better” into a few small habits you can add in one tap.
-          </p>
-        ) : (
-          <>
-            <form onSubmit={ask} style={{ display: 'grid', gap: 10 }}>
-              <label className="field" style={{ marginTop: 0 }}>
-                <span>What do you want to change?</span>
-                <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Sleep better and wake up with energy" maxLength={200} />
-              </label>
-              <div>
-                <button className="btn btn--primary" type="submit" disabled={suggestBusy || goal.trim().length < 3}>
-                  {suggestBusy ? 'Thinking' : 'Suggest habits'}
-                </button>
-              </div>
-            </form>
-            {suggestError ? (
-              <p className="error" role="alert">
-                {suggestError}
-              </p>
-            ) : null}
-            {suggestions.length ? (
-              <ul className="list" style={{ marginTop: 16 }}>
-                {suggestions.map((s) => (
-                  <li key={s.name} className="suggestion">
-                    <div>
-                      <strong>
-                        {s.emoji} {s.name}
-                      </strong>
-                      <p className="muted small">
-                        {describeSchedule(s.schedule)}
-                        {s.measure !== 'check' ? `, ${s.target} ${s.unit || 'min'}` : ''}. {s.reason}
-                      </p>
-                    </div>
-                    {added.has(s.name) ? (
-                      <button className="btn btn--ghost" onClick={() => navigate('/')}>
-                        Added
-                      </button>
-                    ) : (
-                      <button className="btn" onClick={() => add(s)}>
-                        Add
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </>
-        )}
-      </section>
-    </>
+      ) : null}
+    </section>
   )
 }

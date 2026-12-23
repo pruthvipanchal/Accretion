@@ -1,14 +1,19 @@
 import { Minus, Plus, X } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, type ReactNode, useState } from 'react'
+import { badge } from '../components/HabitCard'
+import { DraftFacts } from '../components/QuickAdd'
+import { Ring } from '../components/Ring'
 import { TopBar } from '../components/Shell'
-import { db, plain } from '../db/db'
-import { newHabit, saveHabit } from '../db/repo'
-import { WEEKDAY_SHORT, formatDay, localDay } from '../engine/date'
-import type { Habit, Kind, Measure, ScheduleType } from '../engine/types'
-import { useHabits, useWeekStart } from '../hooks/useData'
-import { back, navigate } from '../lib/router'
+import { newHabit, saveHabit, sortKey } from '../db/repo'
+import { WEEKDAY_NAMES, WEEKDAY_SHORT, formatDay, localDay } from '../engine/date'
+import type { Daypart, Habit, Kind, Measure, Schedule, ScheduleType } from '../engine/types'
+import { type Model, useModel } from '../hooks/useData'
+import { DAYPARTS } from '../lib/day'
+import { type Draft, iconFor, parseHabitText } from '../lib/parse'
+import { back, navigate, useLocation } from '../lib/router'
+import { toast } from '../lib/ui'
 
-const EMOJI = ['📚', '🧘', '💧', '🏃', '🏋️', '🥗', '😴', '✍️', '🎸', '🧹', '💊', '🚭', '📵', '☕', '🌿', '💻']
+const EMOJI = '📚 🧘 💧 🏃 🚶 🏋️ 🚴 🏊 🤸 😴 🌅 ✍️ 🙏 🎸 🎹 🎨 💻 🗣️ 🎓 🧹 💊 🪥 🧴 📞 🐕 🌿 🍳 🥗 🍎 💰 🗒️ 🌳 🚭 🍷 ☕ 🍬 📵 🎮'.split(' ')
 
 interface Form {
   name: string
@@ -16,206 +21,230 @@ interface Form {
   description: string
   kind: Kind
   measure: Measure
-  target: number
+  target: string
   unit: string
   scheduleType: ScheduleType
   days: number[]
   times: number
   every: number
+  daypart: Daypart | ''
   startDate: string
   reminders: string[]
   stackAfter: string
 }
 
-function toForm(h?: Habit): Form {
+function toForm(h?: Partial<Habit>): Form {
+  const kind = h?.kind ?? 'build'
+  const measure = h?.measure ?? 'check'
   return {
     name: h?.name ?? '',
     emoji: h?.emoji ?? '',
     description: h?.description ?? '',
-    kind: h?.kind ?? 'build',
-    measure: h?.measure ?? 'check',
-    target: h?.measure && h.measure !== 'check' ? h.target : h?.kind === 'quit' ? 0 : 1,
+    kind,
+    measure,
+    target: String(measure === 'check' ? (kind === 'quit' ? 0 : 1) : (h?.target ?? 10)),
     unit: h?.unit ?? '',
-    scheduleType: h?.schedule.type ?? 'daily',
-    days: h?.schedule.days ?? [1, 2, 3, 4, 5],
-    times: h?.schedule.times ?? 3,
-    every: h?.schedule.every ?? 2,
+    scheduleType: h?.schedule?.type ?? 'daily',
+    days: h?.schedule?.days ?? [1, 2, 3, 4, 5],
+    times: h?.schedule?.times ?? 3,
+    every: h?.schedule?.every ?? 2,
+    daypart: h?.daypart ?? '',
     startDate: h?.startDate ?? formatDay(localDay()),
     reminders: h?.reminders ?? [],
     stackAfter: h?.stackAfter ?? '',
   }
 }
 
-function validate(f: Form): string | null {
+function scheduleOf(f: Form): Schedule {
+  if (f.scheduleType === 'weekdays') return { type: 'weekdays', days: [...f.days].sort((a, b) => a - b) }
+  if (f.scheduleType === 'interval') return { type: 'interval', every: f.every }
+  if (f.scheduleType === 'daily') return { type: 'daily' }
+  return { type: f.scheduleType, times: f.times }
+}
+
+const numberOf = (s: string) => (s.trim() ? Number(s.replace(',', '.')) : Number.NaN)
+
+/** What the form says, as the fields of a habit. Empty ones are left out. */
+function draftOf(f: Form): Draft {
+  const quit = f.kind === 'quit'
+  const unit = f.measure === 'duration' ? 'min' : f.measure === 'count' ? f.unit.trim() : ''
+  return {
+    name: f.name.trim(),
+    kind: f.kind,
+    measure: f.measure,
+    target: f.measure === 'check' ? (quit ? 0 : 1) : numberOf(f.target),
+    schedule: scheduleOf(f),
+    ...(f.emoji.trim() ? { emoji: f.emoji.trim() } : {}),
+    ...(f.description.trim() ? { description: f.description.trim() } : {}),
+    ...(unit ? { unit } : {}),
+    ...(f.daypart ? { daypart: f.daypart } : {}),
+    ...(f.reminders.length ? { reminders: [...f.reminders].sort() } : {}),
+    ...(f.stackAfter ? { stackAfter: f.stackAfter } : {}),
+  }
+}
+
+function problemWith(f: Form): string | null {
+  const target = numberOf(f.target)
   if (!f.name.trim()) return 'Give the habit a name.'
-  if (f.name.trim().length > 80) return 'Keep the name under 80 characters.'
-  if (f.measure !== 'check' && f.kind === 'build' && !(f.target > 0)) return 'Set a daily target above zero.'
-  if (f.measure !== 'check' && f.kind === 'quit' && !(f.target >= 0)) return 'Set a daily limit of zero or more.'
-  if (f.scheduleType === 'weekdays' && f.days.length === 0) return 'Pick at least one day.'
-  if (f.kind === 'quit' && (f.scheduleType === 'weekly' || f.scheduleType === 'monthly')) return 'Quit habits need a daily or specific-days schedule.'
+  if (f.measure !== 'check') {
+    if (!Number.isFinite(target) || target > 100_000) return 'Set a number up to 100,000.'
+    if (f.kind === 'build' && target <= 0) return 'Set a daily target above zero.'
+    if (target < 0) return 'Set a daily limit of zero or more.'
+  }
+  if (f.scheduleType === 'weekdays' && !f.days.length) return 'Pick at least one day.'
+  if (!/^\d{4}-\d\d-\d\d$/.test(f.startDate)) return 'Pick a start date.'
+  if (f.reminders.some((r) => !r)) return 'Fill in the reminder times, or remove the empty ones.'
   if (new Set(f.reminders).size !== f.reminders.length) return 'Each reminder needs a different time.'
+  if (new TextEncoder().encode(f.emoji.trim()).length > 32) return 'Use a single emoji as the icon.'
   return null
 }
 
 function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
   return (
-    <div className="stepper" role="group" aria-label={label}>
-      <button type="button" className="icon-btn" onClick={() => onChange(Math.max(min, value - 1))} aria-label={`Decrease ${label}`} disabled={value <= min}>
-        <Minus size={20} aria-hidden />
+    <span className="stepper" role="group" aria-label={label}>
+      <button type="button" className="round round--small" onClick={() => onChange(Math.max(min, value - 1))} aria-label={`Fewer ${label}`} disabled={value <= min}>
+        <Minus size={18} aria-hidden />
       </button>
       <output aria-live="polite">{value}</output>
-      <button type="button" className="icon-btn" onClick={() => onChange(Math.min(max, value + 1))} aria-label={`Increase ${label}`} disabled={value >= max}>
-        <Plus size={20} aria-hidden />
+      <button type="button" className="round round--small" onClick={() => onChange(Math.min(max, value + 1))} aria-label={`More ${label}`} disabled={value >= max}>
+        <Plus size={18} aria-hidden />
       </button>
-    </div>
+    </span>
   )
 }
 
-export function HabitEditor({ id }: { id?: string }) {
-  const habits = useHabits()
-  const weekStart = useWeekStart()
-  const [existing, setExisting] = useState<Habit | null | undefined>(id ? undefined : null)
-  const [form, setForm] = useState<Form>(() => toForm())
-  const [error, setError] = useState<string | null>(null)
+/** A row of choices where one is always picked. */
+function Choice<T extends string>({ legend, options, value, onPick, children }: { legend: string; options: ReadonlyArray<readonly [T, string]>; value: T; onPick: (v: T) => void; children?: ReactNode }) {
+  return (
+    <fieldset className="field">
+      <legend>{legend}</legend>
+      <div className="segmented">
+        {options.map(([v, text]) => (
+          <button type="button" key={v} className="chip" aria-pressed={value === v} onClick={() => onPick(v)}>
+            {text}
+          </button>
+        ))}
+      </div>
+      {children}
+    </fieldset>
+  )
+}
 
-  useEffect(() => {
-    if (!id) return
-    void db.habits.get(id).then((h) => {
-      const doc = h && !h.deleted ? (plain(h) as Habit) : null
-      setExisting(doc)
-      if (doc) setForm(toForm(doc))
-    })
-  }, [id])
-
-  if (existing === undefined) return null
-  if (id && existing === null) {
+export function HabitEditor({ id, text = '' }: { id?: string; text?: string }) {
+  const model = useModel()
+  if (!model) return null
+  const existing = id ? model.habits.find((h) => h.id === id) : undefined
+  if (id && !existing) {
     return (
       <>
         <TopBar showBack />
-        <p className="muted">This habit no longer exists.</p>
+        <div className="empty">
+          <h2>This habit no longer exists</h2>
+        </div>
       </>
     )
   }
+  return <EditorForm model={model} existing={existing} text={text} />
+}
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+function EditorForm({ model, existing, text }: { model: Model; existing?: Habit; text: string }) {
+  const { query } = useLocation()
+  const [form, setForm] = useState<Form>(() => {
+    const after = model.active.find((h) => h.id === query.get('after'))
+    return toForm(existing ?? { daypart: after?.daypart, stackAfter: after?.id, ...parseHabitText(text, model.active) })
+  })
+  const [error, setError] = useState<string | null>(null)
+  const set = (patch: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...patch }))
+    setError(null)
+  }
   const quit = form.kind === 'quit'
-  const weekdayOrder = Array.from({ length: 7 }, (_, i) => (weekStart + i) % 7)
+  const week = Array.from({ length: 7 }, (_, i) => (model.weekStart + i) % 7)
+  const others = model.active.filter((h) => h.id !== existing?.id)
+  const draft = draftOf(form)
+  const suggested = form.emoji ? undefined : iconFor(form.name)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const problem = validate(form)
+    const problem = problemWith(form)
     if (problem) {
       setError(problem)
       return
     }
-    const schedule =
-      form.scheduleType === 'weekdays'
-        ? { type: form.scheduleType, days: [...form.days].sort() }
-        : form.scheduleType === 'interval'
-          ? { type: form.scheduleType, every: form.every }
-          : form.scheduleType === 'weekly' || form.scheduleType === 'monthly'
-            ? { type: form.scheduleType, times: form.times }
-            : { type: form.scheduleType }
-    const fields: Partial<Habit> & Pick<Habit, 'name'> = {
-      name: form.name.trim(),
-      emoji: form.emoji.trim() || undefined,
-      description: form.description.trim() || undefined,
-      kind: form.kind,
-      measure: form.measure,
-      target: form.measure === 'check' ? (quit ? 0 : 1) : Number(form.target),
-      unit: form.measure === 'count' ? form.unit.trim() || undefined : form.measure === 'duration' ? 'min' : undefined,
-      schedule,
-      startDate: form.startDate,
-      reminders: form.reminders.length ? [...form.reminders].sort() : undefined,
-      stackAfter: form.stackAfter || undefined,
-    }
-    const maxOrder = Math.max(0, ...(habits ?? []).map((h) => h.sortOrder))
-    const habit: Habit = existing ? { ...existing, ...fields } : newHabit(fields, maxOrder + 1)
-    for (const k of Object.keys(habit) as (keyof Habit)[]) if (habit[k] === undefined) delete habit[k]
+    const fields = { ...draft, ...(suggested ? { emoji: suggested } : {}), startDate: form.startDate }
+    // Rebuild from the form, so a field that was emptied is gone from the habit too.
+    const habit: Habit = existing
+      ? { id: existing.id, sortOrder: existing.sortOrder, ...(existing.archivedOn ? { archivedOn: existing.archivedOn } : {}), ...(existing.color ? { color: existing.color } : {}), ...fields }
+      : newHabit(fields, sortKey(model.habits, fields.stackAfter))
     await saveHabit(habit)
-    navigate(`/habits/${habit.id}`, { replace: true })
+    if (existing) back()
+    else navigate('/', { replace: true })
+    toast(existing ? 'Changes saved' : `${habit.name} added`, habit.emoji ? { icon: habit.emoji } : {})
   }
 
   return (
     <>
-      <TopBar showBack right={<span className="topbar__title">{existing ? 'Edit habit' : 'New habit'}</span>} />
-      <form onSubmit={submit} noValidate>
-        <fieldset className="field">
-          <legend>What kind of habit?</legend>
-          <div className="segmented">
-            <button type="button" className="chip" aria-pressed={!quit} onClick={() => setForm((f) => ({ ...f, kind: 'build', target: f.measure === 'check' ? 1 : Math.max(1, f.target) }))}>
-              Build a habit
-            </button>
-            <button
-              type="button"
-              className="chip chip--ice"
-              aria-pressed={quit}
-              onClick={() =>
-                setForm((f) => ({
-                  ...f,
-                  kind: 'quit',
-                  target: f.measure === 'check' ? 0 : f.target,
-                  scheduleType: f.scheduleType === 'weekly' || f.scheduleType === 'monthly' ? 'daily' : f.scheduleType,
-                }))
-              }
-            >
-              Quit or limit
-            </button>
+      <TopBar showBack title={existing ? 'Edit habit' : 'New habit'} right={<span />} />
+      <form onSubmit={submit} noValidate className="editor">
+        <div className="preview">
+          <Ring value={quit ? 1 : 0.7} tone={quit ? 'ice' : 'amber'}>
+            {badge({ name: draft.name || '?', emoji: draft.emoji ?? suggested })}
+          </Ring>
+          <div>
+            <strong>{draft.name || 'Your habit'}</strong>
+            <DraftFacts draft={{ ...draft, target: Number.isFinite(draft.target) ? draft.target : 0 }} habits={model.habits} />
           </div>
-        </fieldset>
+        </div>
 
-        <label className="field">
-          <span>Name</span>
-          <input className="input" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={quit ? 'No sugar after dinner' : 'Read before bed'} maxLength={80} autoFocus={!existing} required />
-        </label>
+        <div className="card">
+          <label className="field">
+            <span>Name</span>
+            <input className="input" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder={quit ? 'No sugar after dinner' : 'Read before bed'} maxLength={80} />
+          </label>
+          <Choice
+            legend="Kind"
+            options={[['build', 'Build a habit'], ['quit', 'Quit or limit']]}
+            value={form.kind}
+            onPick={(kind) => set({ kind, ...(kind === 'quit' && (form.scheduleType === 'weekly' || form.scheduleType === 'monthly') ? { scheduleType: 'daily' as const } : {}) })}
+          />
+          <fieldset className="field">
+            <legend>Icon</legend>
+            <div className="emoji">
+              {EMOJI.map((em) => (
+                <button type="button" key={em} aria-pressed={form.emoji === em} onClick={() => set({ emoji: form.emoji === em ? '' : em })} aria-label={`Use ${em}`}>
+                  {em}
+                </button>
+              ))}
+              <input className="input" value={form.emoji} onChange={(e) => set({ emoji: e.target.value })} placeholder="Any" aria-label="Any other emoji" maxLength={16} />
+            </div>
+          </fieldset>
+        </div>
 
-        <fieldset className="field">
-          <legend>Icon</legend>
-          <div className="segmented">
-            {EMOJI.map((em) => (
-              <button type="button" key={em} className="chip" aria-pressed={form.emoji === em} onClick={() => set('emoji', form.emoji === em ? '' : em)} aria-label={`Use ${em}`}>
-                {em}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset className="field">
-          <legend>How do you track it?</legend>
-          <div className="segmented">
-            {(
-              [
-                ['check', quit ? 'Avoid it entirely' : 'Done or not'],
-                ['count', quit ? 'Daily limit' : 'Count'],
-                ['duration', 'Minutes'],
-              ] as const
-            ).map(([m, text]) => (
-              <button type="button" key={m} className="chip" aria-pressed={form.measure === m} onClick={() => setForm((f) => ({ ...f, measure: m, target: m === 'check' ? (quit ? 0 : 1) : f.target > 1 ? f.target : quit ? 2 : 10 }))}>
-                {text}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        {form.measure !== 'check' ? (
-          <div style={{ display: 'grid', gridTemplateColumns: form.measure === 'count' ? '1fr 1fr' : '1fr', gap: 12 }}>
-            <label className="field">
-              <span>{quit ? 'At most, per day' : 'Daily target'}</span>
-              <input className="input" type="number" inputMode="decimal" min={quit ? 0 : 1} step="any" value={form.target} onChange={(e) => set('target', Number(e.target.value))} />
-            </label>
-            {form.measure === 'count' ? (
-              <label className="field">
-                <span>Unit</span>
-                <input className="input" value={form.unit} onChange={(e) => set('unit', e.target.value)} placeholder={quit ? 'cups' : 'pages'} maxLength={24} />
-              </label>
-            ) : null}
-          </div>
-        ) : null}
-
-        <fieldset className="field">
-          <legend>How often?</legend>
-          <div className="segmented">
-            {(
+        <div className="card">
+          <Choice
+            legend="How do you track it?"
+            options={[['check', quit ? 'Avoid it entirely' : 'Done or not'], ['count', quit ? 'Daily limit' : 'Count'], ['duration', 'Minutes']]}
+            value={form.measure}
+            onPick={(measure) => set({ measure, ...(form.measure === 'check' && measure !== 'check' ? { target: quit ? '2' : '10' } : {}) })}
+          >
+            {form.measure === 'check' ? null : (
+              <div className="pair">
+                <label className="field">
+                  <span>{quit ? 'At most, per day' : 'Daily target'}</span>
+                  <input className="input" inputMode="decimal" value={form.target} onChange={(e) => set({ target: e.target.value })} />
+                </label>
+                {form.measure === 'count' ? (
+                  <label className="field">
+                    <span>Unit</span>
+                    <input className="input" value={form.unit} onChange={(e) => set({ unit: e.target.value })} placeholder={quit ? 'cups' : 'pages'} maxLength={24} />
+                  </label>
+                ) : null}
+              </div>
+            )}
+          </Choice>
+          <Choice
+            legend="How often?"
+            options={(
               [
                 ['daily', 'Every day'],
                 ['weekdays', 'Specific days'],
@@ -223,100 +252,89 @@ export function HabitEditor({ id }: { id?: string }) {
                 ['monthly', 'Times a month'],
                 ['interval', 'Every few days'],
               ] as const
-            )
-              .filter(([t]) => !quit || (t !== 'weekly' && t !== 'monthly'))
-              .map(([t, text]) => (
-                <button type="button" key={t} className="chip" aria-pressed={form.scheduleType === t} onClick={() => set('scheduleType', t)}>
-                  {text}
-                </button>
-              ))}
-          </div>
-          {form.scheduleType === 'weekdays' ? (
-            <div className="segmented" style={{ marginTop: 6 }}>
-              {weekdayOrder.map((d) => {
-                const on = form.days.includes(d)
-                return (
-                  <button type="button" key={d} className="chip" aria-pressed={on} onClick={() => set('days', on ? form.days.filter((x) => x !== d) : [...form.days, d])}>
+            ).filter(([t]) => !quit || (t !== 'weekly' && t !== 'monthly'))}
+            value={form.scheduleType}
+            onPick={(scheduleType) => set({ scheduleType, ...(scheduleType === 'weekly' ? { times: Math.min(7, form.times) } : {}) })}
+          >
+            {form.scheduleType === 'weekdays' ? (
+              <div className="weekdays">
+                {week.map((d) => (
+                  <button type="button" key={d} aria-pressed={form.days.includes(d)} aria-label={WEEKDAY_NAMES[d]} onClick={() => set({ days: form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d] })}>
                     {WEEKDAY_SHORT[d]}
                   </button>
-                )
-              })}
-            </div>
-          ) : null}
-          {form.scheduleType === 'weekly' || form.scheduleType === 'monthly' ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <Stepper value={form.times} min={1} max={form.scheduleType === 'weekly' ? 7 : 31} onChange={(n) => set('times', n)} label="times" />
-              <small>times a {form.scheduleType === 'weekly' ? 'week' : 'month'}, on any days</small>
-            </div>
-          ) : null}
-          {form.scheduleType === 'interval' ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <small>Every</small>
-              <Stepper value={form.every} min={2} max={365} onChange={(n) => set('every', n)} label="days between" />
-              <small>days</small>
-            </div>
-          ) : null}
-        </fieldset>
+                ))}
+              </div>
+            ) : null}
+            {form.scheduleType === 'weekly' || form.scheduleType === 'monthly' ? (
+              <p className="inline">
+                <Stepper value={form.times} min={1} max={form.scheduleType === 'weekly' ? 7 : 31} onChange={(times) => set({ times })} label="times" />
+                {form.times === 1 ? 'time' : 'times'} a {form.scheduleType === 'weekly' ? 'week' : 'month'}, on any days
+              </p>
+            ) : null}
+            {form.scheduleType === 'interval' ? (
+              <p className="inline">
+                Every
+                <Stepper value={form.every} min={2} max={365} onChange={(every) => set({ every })} label="days between" />
+                days
+              </p>
+            ) : null}
+          </Choice>
+        </div>
 
-        <fieldset className="field">
-          <legend>Reminders</legend>
-          <small>Reminders arrive as notifications when you're signed in and have turned them on in You.</small>
-          {form.reminders.map((r, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8 }}>
-              <input className="input" type="time" value={r} onChange={(e) => set('reminders', form.reminders.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Reminder ${i + 1}`} />
-              <button type="button" className="icon-btn" onClick={() => set('reminders', form.reminders.filter((_, j) => j !== i))} aria-label={`Remove reminder ${i + 1}`}>
-                <X size={20} aria-hidden />
+        <div className="card">
+          <Choice legend="Part of the day" options={DAYPARTS.map((p) => [p.id, p.label] as const)} value={form.daypart} onPick={(daypart) => set({ daypart })} />
+          <fieldset className="field">
+            <legend>Reminders</legend>
+            {form.reminders.map((r, i) => (
+              <div key={i} className="inline">
+                <input className="input" type="time" value={r} onChange={(e) => set({ reminders: form.reminders.map((x, j) => (j === i ? e.target.value : x)) })} aria-label={`Reminder ${i + 1}`} />
+                <button type="button" className="icon-btn" onClick={() => set({ reminders: form.reminders.filter((_, j) => j !== i) })} aria-label={`Remove reminder ${i + 1}`}>
+                  <X size={20} aria-hidden />
+                </button>
+              </div>
+            ))}
+            {form.reminders.length < 6 ? (
+              <button type="button" className="btn btn--small" onClick={() => set({ reminders: [...form.reminders, ['08:00', '20:00', '12:00', '17:00', '10:00', '21:30'].find((t) => !form.reminders.includes(t))!] })}>
+                <Plus size={16} aria-hidden /> Add a reminder
               </button>
-            </div>
-          ))}
-          {form.reminders.length < 6 ? (
-            <div>
-              <button type="button" className="btn btn--ghost" onClick={() => set('reminders', [...form.reminders, form.reminders.length ? '20:00' : '08:00'])}>
-                <Plus size={18} aria-hidden /> Add a reminder
-              </button>
-            </div>
-          ) : null}
-        </fieldset>
-
-        {(habits ?? []).filter((h) => h.id !== existing?.id).length ? (
-          <label className="field">
-            <span>Stack it after another habit</span>
-            <small>Habit stacking: "After I finish my coffee, I will journal."</small>
-            <select className="input" value={form.stackAfter} onChange={(e) => set('stackAfter', e.target.value)}>
-              <option value="">No anchor</option>
-              {(habits ?? [])
-                .filter((h) => h.id !== existing?.id)
-                .map((h) => (
+            ) : null}
+            <small>They arrive as notifications once you’re signed in and have turned them on in You.</small>
+          </fieldset>
+          {others.length ? (
+            <label className="field">
+              <span>Right after</span>
+              <select className="input" value={form.stackAfter} onChange={(e) => set({ stackAfter: e.target.value, daypart: form.daypart || (others.find((h) => h.id === e.target.value)?.daypart ?? '') })}>
+                <option value="">Nothing in particular</option>
+                {others.map((h) => (
                   <option key={h.id} value={h.id}>
-                    After {h.name}
+                    {h.name}
                   </option>
                 ))}
-            </select>
+              </select>
+              <small>Habits stick faster when they follow one you already do.</small>
+            </label>
+          ) : null}
+        </div>
+
+        <div className="card">
+          <label className="field">
+            <span>Why it matters</span>
+            <textarea className="input" value={form.description} onChange={(e) => set({ description: e.target.value })} maxLength={500} placeholder="I want to fall asleep without my phone." />
           </label>
-        ) : null}
+          <label className="field">
+            <span>Start date</span>
+            <input className="input" type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
+          </label>
+        </div>
 
-        <label className="field">
-          <span>Start date</span>
-          <input className="input" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} />
-        </label>
-
-        <label className="field">
-          <span>Why it matters (optional)</span>
-          <textarea className="input" value={form.description} onChange={(e) => set('description', e.target.value)} maxLength={500} placeholder="I want to fall asleep without my phone." />
-        </label>
-
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="row-actions">
+        <div className="editor__save">
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
           <button type="submit" className="btn btn--primary btn--block">
             {existing ? 'Save changes' : 'Create habit'}
-          </button>
-          <button type="button" className="btn btn--ghost btn--block" onClick={() => back()}>
-            Cancel
           </button>
         </div>
       </form>

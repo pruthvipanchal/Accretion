@@ -1,28 +1,42 @@
 import { type FormEvent, useState } from 'react'
 import { TopBar } from '../components/Shell'
-import { useKV, useUser } from '../hooks/useData'
+import { clearLocalData } from '../db/repo'
+import { useEndedSession, useSyncState, useUser } from '../hooks/useData'
+import { plural } from '../lib/format'
 import { navigate } from '../lib/router'
-import { ApiError, login, register } from '../sync/api'
+import { openSheet } from '../lib/ui'
+import { ApiError, login, logout, register } from '../sync/api'
 import { sync } from '../sync/engine'
 
 export function Account() {
   const user = useUser()
-  const expired = useKV<boolean>('sessionExpired', false)
-  const [mode, setMode] = useState<'signin' | 'signup'>('signup')
+  // The habits here belong to this account, so only it can sign in again.
+  const ended = useEndedSession()
+  const { pending } = useSyncState()
+  const [wanted, setMode] = useState<'signin' | 'signup'>('signup')
+  const mode = ended ? 'signin' : wanted
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  if (__DEMO__) {
+    return (
+      <>
+        <TopBar showBack right={<span />} />
+        <h1>Accounts live in the app</h1>
+        <p className="muted lead">This page is a sample with made-up data, so there is nothing to sign in to. In the app, a free account backs up your habits and keeps every device in step.</p>
+      </>
+    )
+  }
+
   if (user) {
     return (
       <>
-        <TopBar showBack />
-        <h1 style={{ marginTop: 8 }}>You're signed in</h1>
-        <p className="muted" style={{ marginTop: 8 }}>
-          {user.email}. Your habits sync automatically.
-        </p>
+        <TopBar showBack right={<span />} />
+        <h1>You’re signed in</h1>
+        <p className="muted lead">{user.email}. Your habits sync automatically.</p>
         <div className="row-actions">
           <button className="btn btn--primary" onClick={() => navigate('/')}>
             Back to today
@@ -38,7 +52,7 @@ export function Account() {
     setError(null)
     try {
       if (mode === 'signup') await register({ email, password, displayName: name })
-      else await login(email, password)
+      else await login(ended?.email ?? email, password)
       await sync.resetCursor()
       void sync.syncNow()
       navigate('/', { replace: true })
@@ -50,23 +64,38 @@ export function Account() {
     }
   }
 
+  const switchAccount = () =>
+    openSheet({
+      kind: 'confirm',
+      title: 'Use another account?',
+      body: `The habits of ${ended?.email} are removed from this device. ${pending ? `${plural(pending, 'change')} made since the session ended would be lost. ` : ''}Everything already synced stays safe on the server.`,
+      action: 'Remove and switch',
+      danger: true,
+      run: async () => {
+        await logout()
+        await clearLocalData()
+      },
+    })
+
   return (
     <>
-      <TopBar showBack />
-      <h1 style={{ marginTop: 8 }}>{mode === 'signup' ? 'Back up your habits' : 'Welcome back'}</h1>
-      <p className="muted" style={{ marginTop: 8, maxWidth: '46ch' }}>
-        {expired
+      <TopBar showBack right={<span />} />
+      <h1>{mode === 'signup' ? 'Back up your habits' : 'Welcome back'}</h1>
+      <p className="muted lead">
+        {ended
           ? 'Your session ended. Sign in again to keep syncing; nothing on this device was lost.'
           : 'Everything you log on this device comes with you. Accretion works offline and syncs when you are back online.'}
       </p>
-      <div className="segmented" style={{ marginTop: 20 }} role="tablist">
-        <button className="chip" role="tab" aria-selected={mode === 'signup'} aria-pressed={mode === 'signup'} onClick={() => setMode('signup')}>
-          Create account
-        </button>
-        <button className="chip" role="tab" aria-selected={mode === 'signin'} aria-pressed={mode === 'signin'} onClick={() => setMode('signin')}>
-          Sign in
-        </button>
-      </div>
+      {ended ? null : (
+        <div className="segmented" role="group" aria-label="Account">
+          <button className="chip" aria-pressed={mode === 'signup'} onClick={() => setMode('signup')}>
+            Create account
+          </button>
+          <button className="chip" aria-pressed={mode === 'signin'} onClick={() => setMode('signin')}>
+            Sign in
+          </button>
+        </div>
+      )}
       <form onSubmit={submit}>
         {mode === 'signup' ? (
           <label className="field">
@@ -76,7 +105,7 @@ export function Account() {
         ) : null}
         <label className="field">
           <span>Email</span>
-          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          <input className="input" type="email" value={ended?.email ?? email} readOnly={!!ended} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
         </label>
         <label className="field">
           <span>Password</span>
@@ -100,6 +129,11 @@ export function Account() {
           <button className="btn btn--primary btn--block" type="submit" disabled={busy}>
             {busy ? 'One moment' : mode === 'signup' ? 'Create account' : 'Sign in'}
           </button>
+          {ended ? (
+            <button className="btn btn--ghost btn--block" type="button" onClick={switchAccount}>
+              Use another account
+            </button>
+          ) : null}
         </div>
       </form>
     </>

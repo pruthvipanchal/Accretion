@@ -3,9 +3,8 @@
 // after local edits (debounced), when the tab regains focus or connectivity,
 // and every minute in the background. Failures back off exponentially.
 import { observeHLC, nextHLC, setClockOffset } from '../db/clock'
-import { type EntityName, type LocalEntry, type LocalHabit, type OutboxItem, db, getKV, setKV } from '../db/db'
+import { type Docs, type EntityName, type OutboxItem, db, getKV, setKV, tableOf } from '../db/db'
 import { onLocalChange } from '../db/repo'
-import type { Entry, Habit } from '../engine/types'
 import { ApiError, api, isSignedIn } from './api'
 
 interface MutationResult {
@@ -16,13 +15,15 @@ interface MutationResult {
 }
 
 interface Change {
-  entity: EntityName
+  entity: string // a newer server may send kinds this version doesn't know
   id: string
   deleted: boolean
   hlc: string
   seq: number
-  data?: Habit | Entry
+  data?: Docs[EntityName]
 }
+
+const KNOWN: readonly string[] = ['habit', 'entry', 'mood'] satisfies EntityName[]
 
 interface SyncResponse {
   results: MutationResult[]
@@ -135,7 +136,7 @@ class SyncEngine {
   }
 
   private async apply(batch: OutboxItem[], res: SyncResponse) {
-    await db.transaction('rw', [db.outbox, db.habits, db.entries, db.kv], async () => {
+    await db.transaction('rw', [db.outbox, db.habits, db.entries, db.moods, db.kv], async () => {
       for (let i = 0; i < batch.length; i++) {
         const item = batch[i]
         const r = res.results[i]
@@ -154,23 +155,15 @@ class SyncEngine {
 
   private async applyChange(c: Change) {
     observeHLC(c.hlc)
-    if (c.entity === 'habit') {
-      const local = await db.habits.get(c.id)
-      if (local && local.hlc > c.hlc) return // a newer local edit is waiting to be pushed
-      if (c.deleted) {
-        if (local) await db.habits.put({ ...local, hlc: c.hlc, deleted: 1 })
-        return
-      }
-      await db.habits.put({ ...(c.data as Habit), hlc: c.hlc, deleted: 0 } satisfies LocalHabit)
-      return
-    }
-    const local = await db.entries.get(c.id)
-    if (local && local.hlc > c.hlc) return
-    if (c.deleted) {
-      await db.entries.put({ ...(local ?? { id: c.id, habitId: '', date: '', value: 0 }), hlc: c.hlc, deleted: 1 } satisfies LocalEntry)
-      return
-    }
-    await db.entries.put({ ...(c.data as Entry), hlc: c.hlc, deleted: 0 } satisfies LocalEntry)
+    // Skipping an unknown kind is safe as long as the version that learns it
+    // resets the cursor in its schema upgrade (see db.ts), which pulls it again.
+    if (!KNOWN.includes(c.entity)) return
+    const table = tableOf(c.entity as EntityName)
+    const local = await table.get(c.id)
+    if (local && local.hlc > c.hlc) return // a newer local edit is waiting to be pushed
+    if (!c.deleted) await table.put({ ...c.data!, hlc: c.hlc, deleted: 0 })
+    else if (local) await table.put({ ...local, hlc: c.hlc, deleted: 1 })
+    // A tombstone for a record this device never had needs no trace here.
   }
 
   /** Forget the server cursor so the next sync pulls everything again. */

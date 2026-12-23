@@ -34,7 +34,7 @@ export async function updateSettings(patch: { weekStart?: number; timezone?: str
 }
 
 export function pushSupported(): boolean {
-  return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+  return !__DEMO__ && typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 }
 
 export async function currentPushSubscription(): Promise<PushSubscription | null> {

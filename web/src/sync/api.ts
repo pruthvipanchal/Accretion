@@ -4,7 +4,7 @@
 // waited for the lock re-reads the (possibly already rotated) token first,
 // so two tabs never present the same refresh token, which the server would
 // treat as theft and revoke the session.
-import { getKV, setKV } from '../db/db'
+import { db, getKV, setKV } from '../db/db'
 
 export const API_BASE: string = import.meta.env.VITE_API_URL ?? '/api'
 
@@ -52,9 +52,19 @@ export async function currentUser(): Promise<User | null> {
 
 async function storeSession(s: SessionResponse) {
   access = { token: s.accessToken, exp: Date.now() + (s.expiresIn - 30) * 1000 }
-  await setKV('refreshToken', s.refreshToken)
-  await setKV('user', s.user)
+  await db.kv.bulkPut([
+    { key: 'refreshToken', value: s.refreshToken },
+    { key: 'refreshing', value: null },
+    { key: 'sessionExpired', value: false },
+    { key: 'user', value: s.user },
+  ])
   emit(s.user)
+}
+
+/** 32 random bytes in base64url, which is what the server's own tokens are. */
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace('=', '')
 }
 
 async function raw<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
@@ -80,16 +90,28 @@ async function refresh(): Promise<string | null> {
   const run = async () => {
     // Another tab may have refreshed while we waited for the lock.
     if (access && access.exp > Date.now()) return access.token
-    const token = await getKV<string>('refreshToken')
-    if (!token) return null
+    const refreshToken = await getKV<string>('refreshToken')
+    if (!refreshToken) return null
+    // A token works once, so if the answer got lost (no signal, app closed)
+    // this device would be left with a dead one. It picks the next token
+    // itself and writes it down before asking: the same pair sent again is a
+    // retry, and the server can still tell it from a stolen token.
+    let pair = await getKV<{ refreshToken: string; nextToken: string }>('refreshing')
+    if (pair?.refreshToken !== refreshToken) {
+      pair = { refreshToken, nextToken: randomToken() }
+      await setKV('refreshing', pair)
+    }
     try {
-      const s = await raw<SessionResponse>('/v1/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken: token }) })
+      const s = await raw<SessionResponse>('/v1/auth/refresh', { method: 'POST', body: JSON.stringify(pair) })
       await storeSession(s)
       return s.accessToken
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        await setKV('refreshToken', null)
-        await setKV('sessionExpired', true)
+        await db.kv.bulkPut([
+          { key: 'refreshToken', value: null },
+          { key: 'refreshing', value: null },
+          { key: 'sessionExpired', value: true },
+        ])
         emit(null)
       }
       throw e
@@ -123,14 +145,12 @@ export async function register(input: { email: string; password: string; display
       weekStart: (await getKV<number>('weekStart')) ?? 1,
     }),
   })
-  await setKV('sessionExpired', false)
   await storeSession(s)
   return s.user
 }
 
 export async function login(email: string, password: string): Promise<User> {
   const s = await raw<SessionResponse>('/v1/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
-  await setKV('sessionExpired', false)
   await storeSession(s)
   return s.user
 }

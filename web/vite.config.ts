@@ -15,7 +15,7 @@ const api = {
 }
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __DEMO__: false },
   plugins: [
     react(),
     VitePWA({
@@ -32,6 +32,10 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         scope: '/',
+        shortcuts: [
+          { name: 'New habit', url: '/?add', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Insights', url: '/insights', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+        ],
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

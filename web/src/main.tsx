@@ -1,11 +1,8 @@
-import '@fontsource-variable/big-shoulders-display'
-import '@fontsource/atkinson-hyperlegible-next/400'
-import '@fontsource/atkinson-hyperlegible-next/600'
-import '@fontsource/atkinson-hyperlegible-next/700'
-import './styles.css'
+import './look'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { paintBrowser } from './lib/theme'
 import { sync } from './sync/engine'
 
 createRoot(document.getElementById('root')!).render(
@@ -15,6 +12,7 @@ createRoot(document.getElementById('root')!).render(
 )
 
 sync.start()
+paintBrowser()
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

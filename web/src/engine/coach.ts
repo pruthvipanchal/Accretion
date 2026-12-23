@@ -15,6 +15,9 @@ export interface Insight {
 
 const pct = (x: number) => Math.round(x * 100)
 
+/** A 1-5 average with one decimal, rounded the way the Go coach rounds it. */
+export const rating = (x: number) => (Math.round(x * 10) / 10).toFixed(1)
+
 export function formatHour(h: number): string {
   if (h === 0) return '12 AM'
   if (h < 12) return `${h} AM`
@@ -27,6 +30,9 @@ const label = (h: HabitStats) => (h.emoji ? `${h.emoji} ${h.name}` : h.name)
 export function rules(an: Analytics, profile: Profile): Insight[] {
   const out: Insight[] = []
   const active = an.habits.filter((h) => !h.archived)
+  // Limits need their own words: a good "Coffee" day is one without too much
+  // of it, so "days with Coffee" would say the opposite.
+  const limit = new Set(an.habits.filter((h) => h.kind === 'quit').map((h) => h.id))
   if (active.length === 0) {
     return [
       {
@@ -70,7 +76,7 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
         habitId: h.id,
         priority: 85,
         title: `${h.name} needs ${need} more ${unit}`,
-        body: `${p.hits} of ${p.required} done with ${left} day(s) left. Block the time now so the goal doesn't slip.`,
+        body: `${p.hits} of ${p.required} done with ${left} day${left === 1 ? '' : 's'} left. Block the time now so the goal doesn't slip.`,
       })
     }
   }
@@ -103,6 +109,7 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
   let pos = 0
   let neg = 0
   for (const c of an.correlations) {
+    const limits = limit.has(c.a) || limit.has(c.b)
     if (c.phi >= 0.4 && pos === 0) {
       pos++
       out.push({
@@ -112,7 +119,9 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
         habitId: c.b,
         priority: 55,
         title: `${c.nameA} and ${c.nameB} rise together`,
-        body: `On days you complete ${c.nameA}, you complete ${c.nameB} ${pct(c.bGivenA)}% of the time, versus ${pct(c.bGivenNotA)}% when you don't. Stack them: do ${c.nameB} right after ${c.nameA}.`,
+        body: limits
+          ? `On days ${c.nameA} is on track, so is ${c.nameB} ${pct(c.bGivenA)}% of the time, versus ${pct(c.bGivenNotA)}% on other days. Protect one and the other may come easier.`
+          : `On days you complete ${c.nameA}, you complete ${c.nameB} ${pct(c.bGivenA)}% of the time, versus ${pct(c.bGivenNotA)}% when you don't. Stack them: do ${c.nameB} right after ${c.nameA}.`,
       })
     } else if (c.phi <= -0.4 && neg === 0) {
       neg++
@@ -123,9 +132,52 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
         habitId: c.b,
         priority: 50,
         title: `${c.nameA} and ${c.nameB} may be competing`,
-        body: `When ${c.nameA} gets done, ${c.nameB} happens only ${pct(c.bGivenA)}% of the time, versus ${pct(c.bGivenNotA)}% otherwise. Try giving them different times of day.`,
+        body: limits
+          ? `On days ${c.nameA} is on track, ${c.nameB} is only ${pct(c.bGivenA)}% of the time, versus ${pct(c.bGivenNotA)}% on other days. Try easing one of them for a week.`
+          : `When ${c.nameA} gets done, ${c.nameB} happens only ${pct(c.bGivenA)}% of the time, versus ${pct(c.bGivenNotA)}% otherwise. Try giving them different times of day.`,
       })
     }
+  }
+
+  // How the days feel. A link between mood and a habit is a pattern in the
+  // user's own ratings, so the text never claims a cause.
+  const { mood } = an
+  if (mood.last7Days >= 3 && mood.before7Days >= 7 && mood.before7 - mood.last7 >= 0.7) {
+    // Outranks every streak nudge: a rough week is no time for pressure.
+    out.push({
+      id: 'mood-low',
+      kind: 'mood_low',
+      icon: '🫂',
+      priority: 96,
+      title: 'Go easy on yourself this week',
+      body: `Your mood has averaged ${rating(mood.last7)} over the last 7 days, down from ${rating(mood.before7)}. Two-minute versions count, rest days protect your streaks, and talking to someone you trust can help.`,
+    })
+  }
+  const up = mood.moodLinks.find((l) => l.lift > 0)
+  if (up) {
+    const quit = limit.has(up.habitId)
+    out.push({
+      id: `mood-up-${up.habitId}`,
+      kind: 'mood_up',
+      icon: '💛',
+      habitId: up.habitId,
+      priority: 58,
+      title: quit ? `Better days when ${up.name} is on track` : `${up.name} goes with better days`,
+      body: `You rate those days ${rating(up.doneAvg)} out of 5 on average, versus ${rating(up.missedAvg)} ${quit ? 'on days it slips' : 'without it'}. That's a pattern, not proof, but a good reason to protect it.`,
+    })
+  }
+  const down = mood.moodLinks.find((l) => l.lift < 0)
+  if (down) {
+    const quit = limit.has(down.habitId)
+    out.push({
+      id: `mood-down-${down.habitId}`,
+      kind: 'mood_down',
+      icon: '🌧️',
+      habitId: down.habitId,
+      priority: 48,
+      title: quit ? `Harder days when ${down.name} is on track` : `${down.name} goes with harder days`,
+      body: `You rate those days ${rating(down.doneAvg)} out of 5 on average, versus ${rating(down.missedAvg)} ${quit ? 'on days it slips' : 'without it'}. ${quit ? 'Cutting back in smaller steps may feel better.' : 'A smaller version or another time of day may feel better.'}`,
+    })
   }
 
   if (an.overall.hasPrev && Math.abs(an.overall.trend) >= 0.1) {
@@ -173,8 +225,10 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
         icon: '🪶',
         habitId: h.id,
         priority: 35,
-        title: `${h.name} needs a smaller start`,
-        body: `${pct(h.rate30)}% this month. Shrink the target or the schedule until it feels almost too easy — consistency compounds, intensity doesn't.`,
+        title: limit.has(h.id) ? `${h.name} needs a gentler limit` : `${h.name} needs a smaller start`,
+        body: limit.has(h.id)
+          ? `On track ${pct(h.rate30)}% of days this month. Set a limit you can keep most days, then tighten it a little at a time.`
+          : `${pct(h.rate30)}% this month. Shrink the target or the schedule until it feels almost too easy — consistency compounds, intensity doesn't.`,
       })
     }
   }
@@ -195,8 +249,9 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
     })
   }
 
+  // An anchor has to be something you do: nothing can follow a thing you avoid.
   let strongest: HabitStats | undefined
-  for (const h of active) if (h.strength >= 0.8 && (!strongest || h.strength > strongest.strength)) strongest = h
+  for (const h of active) if (h.strength >= 0.8 && !limit.has(h.id) && (!strongest || h.strength > strongest.strength)) strongest = h
   if (strongest) {
     out.push({
       id: `anchor-${strongest.id}`,
@@ -206,6 +261,19 @@ export function rules(an: Analytics, profile: Profile): Insight[] {
       priority: 20,
       title: `${strongest.name} is becoming automatic`,
       body: `Strength ${pct(strongest.strength)}%. It's a great anchor: stack a new habit right after it.`,
+    })
+  }
+
+  // Mood check-ins are easy to miss, so point them out once there is enough
+  // history for them to be useful.
+  if (mood.last30Days === 0 && active.some((h) => h.ageDays >= 14)) {
+    out.push({
+      id: 'mood-start',
+      kind: 'mood_start',
+      icon: '🙂',
+      priority: 15,
+      title: 'Which habits go with your good days?',
+      body: 'Tap a face on Today once a day. After a couple of weeks, Insights shows which habits line up with your better days.',
     })
   }
 

@@ -3,9 +3,9 @@
 // Repeated edits to one record before a sync collapse into a single outbox
 // item, because last-writer-wins only ever needs the newest version.
 import { type Day, formatDay, localDay, localMinute } from '../engine/date'
-import type { Entry, Habit } from '../engine/types'
+import type { Entry, Habit, Mood } from '../engine/types'
 import { nextHLC, uuidv7 } from './clock'
-import { type EntityName, type LocalEntry, db, plain } from './db'
+import { type Docs, type EntityName, type LocalEntry, type SyncMeta, db, plain, tableOf } from './db'
 
 type Listener = () => void
 const listeners = new Set<Listener>()
@@ -16,34 +16,47 @@ export function onLocalChange(fn: Listener): () => void {
   return () => listeners.delete(fn)
 }
 
-function changed() {
-  for (const fn of listeners) fn()
+/**
+ * Runs a read-modify-write as one transaction. IndexedDB queues transactions
+ * on the same stores, so two quick taps can't both start from the old value.
+ */
+async function write<T>(fn: () => Promise<T>): Promise<T> {
+  const out = await db.transaction('rw', [db.habits, db.entries, db.moods, db.outbox], fn)
+  for (const l of listeners) l()
+  return out
 }
 
-async function enqueue(entity: EntityName, id: string, op: 'upsert' | 'delete', hlc: string, data?: Habit | Entry) {
+async function enqueue(entity: EntityName, id: string, op: 'upsert' | 'delete', hlc: string, data?: Docs[EntityName]) {
   await db.outbox.where('[entity+id]').equals([entity, id]).delete()
   await db.outbox.add({ entity, id, op, hlc, data })
 }
 
-export async function saveHabit(input: Habit): Promise<void> {
+async function put<E extends EntityName>(entity: E, input: Docs[E]): Promise<void> {
   // Callers may pass a stored record; never sync its bookkeeping fields.
-  const { hlc: _h, deleted: _d, ...habit } = input as Habit & { hlc?: string; deleted?: number }
+  const doc = plain(input as Docs[E] & SyncMeta) as unknown as Docs[E]
   const hlc = nextHLC()
-  await db.transaction('rw', db.habits, db.outbox, async () => {
-    await db.habits.put({ ...habit, hlc, deleted: 0 })
-    await enqueue('habit', habit.id, 'upsert', hlc, habit)
-  })
-  changed()
+  await tableOf(entity).put({ ...doc, hlc, deleted: 0 })
+  await enqueue(entity, doc.id, 'upsert', hlc, doc)
 }
 
-export async function deleteHabit(id: string): Promise<void> {
+async function remove(entity: EntityName, id: string): Promise<void> {
   const hlc = nextHLC()
-  await db.transaction('rw', db.habits, db.outbox, async () => {
-    const h = await db.habits.get(id)
-    if (h) await db.habits.put({ ...h, hlc, deleted: 1 })
-    await enqueue('habit', id, 'delete', hlc)
-  })
-  changed()
+  const table = tableOf(entity)
+  const row = await table.get(id)
+  if (row) await table.put({ ...row, hlc, deleted: 1 })
+  await enqueue(entity, id, 'delete', hlc)
+}
+
+const newestFirst = (a: SyncMeta, b: SyncMeta) => (a.hlc < b.hlc ? 1 : -1)
+
+// --- habits -------------------------------------------------------------------
+
+export function saveHabit(habit: Habit): Promise<void> {
+  return write(() => put('habit', habit))
+}
+
+export function deleteHabit(id: string): Promise<void> {
+  return write(() => remove('habit', id))
 }
 
 export async function archiveHabit(habit: Habit, on: Day | null): Promise<void> {
@@ -66,27 +79,43 @@ export function newHabit(partial: Partial<Habit> & Pick<Habit, 'name'>, sortOrde
   }
 }
 
-async function liveEntries(habitId: string, date: string): Promise<LocalEntry[]> {
-  return (await db.entries.where('[habitId+date]').equals([habitId, date]).toArray()).filter((e) => !e.deleted)
+/** The sort key of a new habit: right after the one it follows, or at the end. */
+export function sortKey(habits: readonly Habit[], after?: string): number {
+  const keys = habits.map((h) => h.sortOrder)
+  const anchor = habits.find((h) => h.id === after)?.sortOrder
+  const next = anchor === undefined ? Infinity : Math.min(...keys.filter((k) => k > anchor))
+  return next === Infinity ? Math.max(0, ...keys) + 1 : (anchor! + next) / 2
 }
 
-async function putEntry(entry: Entry): Promise<void> {
-  const hlc = nextHLC()
-  await db.transaction('rw', db.entries, db.outbox, async () => {
-    await db.entries.put({ ...entry, hlc, deleted: 0 })
-    await enqueue('entry', entry.id, 'upsert', hlc, entry)
-  })
-}
-
-async function removeEntries(rows: LocalEntry[]): Promise<void> {
-  if (!rows.length) return
-  await db.transaction('rw', db.entries, db.outbox, async () => {
-    for (const r of rows) {
-      const hlc = nextHLC()
-      await db.entries.put({ ...r, hlc, deleted: 1 })
-      await enqueue('entry', r.id, 'delete', hlc)
+/**
+ * Moves a habit to `index` in `order` by giving it a sort key between its new
+ * neighbours. Only that habit is written, so two devices rearranging different
+ * habits don't undo each other.
+ */
+export function moveHabit(order: readonly Habit[], id: string, index: number, patch: Partial<Pick<Habit, 'daypart'>> = {}): Promise<void> {
+  const moved = order.find((h) => h.id === id)
+  if (!moved) return Promise.resolve()
+  const rest = order.filter((h) => h.id !== id)
+  const before = rest[index - 1]?.sortOrder
+  const after = rest[index]?.sortOrder
+  const key = before === undefined ? (after ?? 1) - 1 : after === undefined ? before + 1 : (before + after) / 2
+  const fits = (before === undefined || key > before) && (after === undefined || key < after)
+  return write(async () => {
+    if (fits) {
+      await put('habit', { ...moved, ...patch, sortOrder: key })
+      return
     }
+    // No room left between the neighbours: number the whole list afresh.
+    const next = [...rest.slice(0, index), { ...moved, ...patch }, ...rest.slice(index)]
+    for (const [i, h] of next.entries()) await put('habit', { ...h, sortOrder: i + 1 })
   })
+}
+
+// --- entries ------------------------------------------------------------------
+
+async function liveEntries(habitId: string, day: Day): Promise<LocalEntry[]> {
+  const rows = await db.entries.where('[habitId+date]').equals([habitId, formatDay(day)]).toArray()
+  return rows.filter((e) => !e.deleted).sort(newestFirst)
 }
 
 function stamp(day: Day): Pick<Entry, 'timeOfDay'> {
@@ -94,69 +123,149 @@ function stamp(day: Day): Pick<Entry, 'timeOfDay'> {
   return day === localDay() ? { timeOfDay: localMinute() } : {}
 }
 
+const fresh = (habit: Habit, day: Day, rest: Partial<Entry>): Entry => ({ id: uuidv7(), habitId: habit.id, date: formatDay(day), value: 0, ...rest })
+
+/** Takes a row's value (or rest mark) away, but keeps the note written on it. */
+async function empty(row: LocalEntry): Promise<void> {
+  if (!row.note) return remove('entry', row.id)
+  const { skipped: _s, ...doc } = plain(row)
+  await put('entry', { ...doc, value: 0 })
+}
+
 /** Toggle a yes/no habit (or one flexible-goal hit) for a day. */
-export async function toggleDone(habit: Habit, day: Day): Promise<void> {
-  const date = formatDay(day)
-  const rows = await liveEntries(habit.id, date)
-  const value = rows.filter((r) => !r.skipped).reduce((s, r) => s + r.value, 0)
-  if (value >= habit.target && habit.target > 0) {
-    // Undo the check-in but keep any note written that day.
-    await removeEntries(rows.filter((r) => !r.note))
-    for (const r of rows.filter((r) => r.note && r.value !== 0)) await putEntry({ ...plain(r), value: 0 })
-  } else {
-    await removeEntries(rows.filter((r) => r.skipped))
-    await putEntry({ id: uuidv7(), habitId: habit.id, date, value: habit.target > 0 ? habit.target - value : 1, ...stamp(day) })
-  }
-  changed()
+export function toggleDone(habit: Habit, day: Day): Promise<void> {
+  return write(async () => {
+    const rows = await liveEntries(habit.id, day)
+    const value = rows.filter((r) => !r.skipped).reduce((s, r) => s + r.value, 0)
+    if (value >= habit.target && habit.target > 0) {
+      for (const r of rows) await empty(r)
+      return
+    }
+    for (const r of rows.filter((r) => r.skipped)) await empty(r)
+    await put('entry', fresh(habit, day, { value: habit.target > 0 ? habit.target - value : 1, ...stamp(day) }))
+  })
 }
 
 /**
  * Add (or subtract) an amount for quantitative habits and slips. The device
  * keeps one running entry per habit and day; other devices' entries sum in.
  */
-export async function addAmount(habit: Habit, day: Day, delta: number): Promise<void> {
-  const date = formatDay(day)
-  const rows = await liveEntries(habit.id, date)
-  const mine = rows.filter((r) => !r.skipped).sort((a, b) => (a.hlc < b.hlc ? 1 : -1))[0]
-  if (delta < 0) {
-    if (!mine) return
-    const value = Math.max(0, mine.value + delta)
-    if (value === 0 && !mine.note) await removeEntries([mine])
-    else await putEntry({ ...plain(mine), value })
-  } else if (mine) {
-    await putEntry({ ...plain(mine), value: mine.value + delta, ...stamp(day) })
-  } else {
-    await removeEntries(rows.filter((r) => r.skipped))
-    await putEntry({ id: uuidv7(), habitId: habit.id, date, value: delta, ...stamp(day) })
-  }
-  changed()
+export function addAmount(habit: Habit, day: Day, delta: number): Promise<void> {
+  return write(async () => {
+    const rows = await liveEntries(habit.id, day)
+    const mine = rows.find((r) => !r.skipped && (delta > 0 || r.value > 0))
+    if (delta < 0) {
+      if (!mine) return
+      const value = Math.max(0, mine.value + delta)
+      if (value === 0) await empty(mine)
+      else await put('entry', { ...plain(mine), value })
+      return
+    }
+    for (const r of rows.filter((r) => r.skipped)) await empty(r)
+    await put('entry', mine ? { ...plain(mine), value: mine.value + delta, ...stamp(day) } : fresh(habit, day, { value: delta, ...stamp(day) }))
+  })
+}
+
+/** Make a day's total exactly `value`, folding every device's entries into one. */
+export function setAmount(habit: Habit, day: Day, value: number): Promise<void> {
+  return write(async () => {
+    const rows = await liveEntries(habit.id, day)
+    const [keep, ...others] = rows.filter((r) => !r.skipped)
+    const before = rows.reduce((s, r) => s + r.value, 0)
+    for (const r of others) await empty(r)
+    if (value > 0) for (const r of rows.filter((r) => r.skipped)) await empty(r)
+    if (value <= 0) {
+      if (keep) await empty(keep)
+      return
+    }
+    await put('entry', { ...(keep ? plain(keep) : fresh(habit, day, {})), value, ...(value > before ? stamp(day) : {}) })
+  })
 }
 
 /** Mark or clear an intentional rest day. Rest days protect streaks. */
-export async function setRestDay(habit: Habit, day: Day, rest: boolean): Promise<void> {
-  const date = formatDay(day)
-  const rows = await liveEntries(habit.id, date)
-  const skips = rows.filter((r) => r.skipped)
-  if (rest && !skips.length) await putEntry({ id: uuidv7(), habitId: habit.id, date, value: 0, skipped: true })
-  if (!rest) await removeEntries(skips)
-  changed()
+export function setRestDay(habit: Habit, day: Day, rest: boolean): Promise<void> {
+  return write(async () => {
+    const skips = (await liveEntries(habit.id, day)).filter((r) => r.skipped)
+    if (rest && !skips.length) await put('entry', fresh(habit, day, { skipped: true }))
+    if (!rest) for (const r of skips) await empty(r)
+  })
 }
 
 /** Attach a note to a day, creating a zero-value entry when needed. */
-export async function setNote(habit: Habit, day: Day, note: string): Promise<void> {
-  const date = formatDay(day)
-  const rows = await liveEntries(habit.id, date)
-  const target = rows.sort((a, b) => (a.hlc < b.hlc ? 1 : -1))[0]
-  const text = note.trim()
-  if (target) await putEntry({ ...plain(target), note: text || undefined })
-  else if (text) await putEntry({ id: uuidv7(), habitId: habit.id, date, value: 0, note: text })
-  changed()
+export function setNote(habit: Habit, day: Day, note: string): Promise<void> {
+  return write(async () => {
+    const rows = await liveEntries(habit.id, day)
+    const text = note.trim()
+    // The day has one note: write it on the row that has one, else the newest.
+    const row = rows.find((r) => r.note) ?? rows[0]
+    if (!row) {
+      if (text) await put('entry', fresh(habit, day, { note: text }))
+      return
+    }
+    const { note: _n, ...doc } = plain(row)
+    if (!text && !doc.value && !doc.skipped) await remove('entry', row.id)
+    else await put('entry', text ? { ...doc, note: text } : doc)
+  })
+}
+
+/** Remembers a habit's day; the returned function puts it back as it was. */
+export async function captureDay(habit: Habit, day: Day): Promise<() => Promise<void>> {
+  const before = await liveEntries(habit.id, day)
+  return () =>
+    write(async () => {
+      const kept = new Set(before.map((r) => r.id))
+      for (const r of await liveEntries(habit.id, day)) if (!kept.has(r.id)) await remove('entry', r.id)
+      for (const r of before) await put('entry', plain(r))
+    })
+}
+
+// --- moods --------------------------------------------------------------------
+
+/** Record how a day felt. Fields left out of `patch` keep their value. */
+export function setMood(day: Day, patch: Partial<Pick<Mood, 'mood' | 'energy' | 'note'>>): Promise<void> {
+  return write(async () => {
+    const date = formatDay(day)
+    const [keep, ...others] = (await db.moods.where('date').equals(date).toArray()).filter((m) => !m.deleted).sort(newestFirst)
+    const next = { id: uuidv7(), date, ...(keep ? plain(keep) : {}), ...patch }
+    if (next.mood === undefined) return // energy or a note alone is not a check-in
+    if (!next.energy) delete next.energy
+    if (!next.note?.trim()) delete next.note
+    // Two devices may each have rated the day offline: settle on one record.
+    for (const m of others) await remove('mood', m.id)
+    await put('mood', next as Mood)
+  })
+}
+
+export function clearMood(day: Day): Promise<void> {
+  return write(async () => {
+    for (const m of await db.moods.where('date').equals(formatDay(day)).toArray()) if (!m.deleted) await remove('mood', m.id)
+  })
+}
+
+// --- everything ---------------------------------------------------------------
+
+/** Adds documents that aren't here (or were deleted), as fresh writes. Used by backup restore. */
+export function addMissing(docs: { habits: Habit[]; entries: Entry[]; moods: Mood[] }): Promise<{ habits: number; entries: number; moods: number }> {
+  return write(async () => {
+    const add = async <E extends EntityName>(entity: E, list: Docs[E][]) => {
+      const table = tableOf(entity)
+      const here = await table.bulkGet(list.map((d) => d.id))
+      const missing = list.filter((_, i) => !here[i] || here[i].deleted)
+      const rows = missing.map((doc) => ({ ...doc, hlc: nextHLC(), deleted: 0 as const }))
+      await table.bulkPut(rows)
+      await db.outbox.where('[entity+id]').anyOf(missing.map((d) => [entity, d.id])).delete()
+      await db.outbox.bulkAdd(rows.map((r, i) => ({ entity, id: r.id, op: 'upsert' as const, hlc: r.hlc, data: missing[i] })))
+      return missing.length
+    }
+    // Habits first: the server only accepts entries for habits it has.
+    return { habits: await add('habit', docs.habits), entries: await add('entry', docs.entries), moods: await add('mood', docs.moods) }
+  })
 }
 
 /** Wipe local data (used on sign-out). The device id is kept. */
 export async function clearLocalData(): Promise<void> {
-  await db.transaction('rw', [db.habits, db.entries, db.outbox, db.kv], async () => {
-    await Promise.all([db.habits.clear(), db.entries.clear(), db.outbox.clear(), db.kv.clear()])
+  await db.transaction('rw', db.tables, async () => {
+    await Promise.all(db.tables.map((t) => t.clear()))
   })
-  changed()
+  for (const l of listeners) l()
 }
